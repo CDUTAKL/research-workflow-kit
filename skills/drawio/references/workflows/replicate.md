@@ -53,7 +53,9 @@ Step 3: Structured Extraction
 │   ├── edge labels with `labelPosition` and `labelOffset` when needed
 │   └── explicit style overrides for high-confidence colors
 ├── Apply semantic shape mapping
-└── Mark missing info as "Not specified" (未提及)
+├── Mark missing info as "Not specified" (未提及)
+├── For high-fidelity / 1:1 image redraws, run an OpenCV measurement pass and save a geometry manifest
+└── Inventory every visible arrow as an explicit source-to-target edge, including each branch of a bus
 
 Step 4: Logic Verification (Mandatory)
 ├── Translate structural analysis into a pure ASCII logical flow graph
@@ -82,23 +84,90 @@ Step 6: Convert to Diagram
 └── Only use a live backend for preview/refinement when the user explicitly wants it
 
 Step 7: Review and Refine
-├── Compare the original image with the exported SVG or Desktop-exported image when a viewer or vision path can inspect it
-├── Compare text placement: no labels on top of lines, no formulas touching borders, matching relative title/caption/callout positions
-├── For scientific figures, compare stage grouping, formula/callout placement, legend/caption fidelity, and whether model/operation elements are native editable cells
+├── Export the native diagram at the source canvas dimensions and align the same crop before comparison; inspect exported SVG/PNG/PDF/JPG, not a viewer screenshot
+├── For high-fidelity redraws, create a registered 50% overlay, an absolute-difference image, and region crops using OpenCV
+├── Compare text placement, container bounds, spacing, color, line weight, and section grouping against the source and geometry manifest
+├── Record each mismatch (region, expected, observed, correction) and revise the YAML/.drawio source
+├── Repeat render -> compare -> correct until no critical mismatch remains; document any unresolved minor differences and why
 ├── Default to /drawio edit in offline mode
 ├── Live providers with `render_inline_preview` may help review only after exported-artifact verification is unavailable or insufficient
 └── Providers without `read_diagram_xml + patch_diagram_cells` still do not replace the offline edit path
 
 Step 8: Validate
 ├── Check cell ID uniqueness
-├── Check edge source/target reference validity
+├── Check every edge source/target, direction, source/target anchor, waypoint, line style, and arrowhead against the arrow inventory
 ├── Check required root cells present
 ├── Check `--validate` does not report a full-page embedded image cell
 ├── Check text-label clearance: no edge label overlaps its connector, no formula is clipped or pasted to a boundary
-├── For screenshot/academic replication, record at least one original-vs-export visual comparison from exported SVG/PNG/PDF/JPG when vision or a viewer can inspect it
+├── Confirm no arrow is missing, duplicated, reversed, orphaned, crossing a label/node, or attached to the wrong junction
+├── For screenshot/academic replication, keep the geometry manifest, defect ledger, and at least one registered source-vs-export comparison
 ├── Use browser/live screenshots only as a last-resort review aid when the user explicitly requested live review and no exported artifact can be inspected
 └── Use --validate CLI flag or validateXml() from DSL converter
 ```
+
+## OpenCV Measurement and Arrow Audit
+
+Use this measurement-first path for raster-reference redraws, especially when the user requests high fidelity or 1:1 similarity. Keep the source image unchanged and measure in its original pixel coordinate system.
+
+### OpenCV geometry pass
+
+1. Record the exact source file, width, height, crop, orientation, and background color. Do not measure a scaled chat preview or a screenshot of the viewer.
+2. Check whether OpenCV is available with `python3 -c "import cv2; print(cv2.__version__)"`. Use OpenCV color masks, contours, and line/edge candidates to measure large containers, colored boxes, dashed borders, major connector routes, and dominant flat colors.
+3. Sample fill colors from interior regions; avoid antialiased boundaries, shadows, and text. Treat detected contours and line segments as candidates and confirm them against the source image.
+4. Save `geometry-manifest.json` beside the figure's sidecars. Use source-pixel top-left coordinates and retain confidence and measurement method:
+
+```json
+{
+  "source": {"file": "reference.png", "width": 1200, "height": 800, "crop": [0, 0, 1200, 800]},
+  "regions": [
+    {"id": "step-1", "kind": "container", "bbox": [32, 72, 336, 560], "stroke": "#E84D88", "confidence": 0.98, "method": "opencv-contour+manual-check"}
+  ],
+  "palette": [
+    {"hex": "#E84D88", "role": "step-1 outline", "confidence": 0.95, "method": "opencv-interior-sample"}
+  ]
+}
+```
+
+Record each bounding box as `[x, y, width, height]`. Keep text transcription, font family, size, baseline, line spacing, bold/italic state, and arrow meaning as explicit human-verified fields: image segmentation does not establish what a label or connection means. If OpenCV is unavailable, log manual pixel measurements with `method: manual`; report that fallback accurately.
+
+### Arrow inventory
+
+Assign every visible arrow or connector a stable ID before rendering. Include one row per branch and record:
+
+| Field | Required value |
+| --- | --- |
+| ID | Stable connector ID, such as `edge-001` |
+| Source / target | Node IDs or explicit junction IDs |
+| Anchors | Source and target sides/ports |
+| Direction | Intended semantic direction |
+| Waypoints | Ordered source-pixel bend points |
+| Style | Color, width, solid/dashed/dotted pattern |
+| Arrowhead | Exact marker at the receiving end |
+| Confidence | Measured, manually traced, or uncertain |
+
+Map each inventory row to one YAML edge. After rendering, verify the visible route and terminal marker against that row. Treat a bus junction as an explicit junction; do not infer a branch merely because two lines touch.
+
+### Registered visual comparison loop
+
+Export to the same canvas dimensions and crop as the source. If dimensions differ, correct the export/page geometry first; do not stretch the drawing to hide a mismatch. With OpenCV installed, create the comparison artifacts from the registered source and export:
+
+```python
+import cv2
+
+reference = cv2.imread("reference.png", cv2.IMREAD_COLOR)
+rendered = cv2.imread("rendered.png", cv2.IMREAD_COLOR)
+if reference is None or rendered is None:
+    raise FileNotFoundError("Check both image paths")
+if reference.shape != rendered.shape:
+    raise ValueError("Match crop and canvas dimensions before pixel comparison")
+
+overlay = cv2.addWeighted(reference, 0.5, rendered, 0.5, 0)
+difference = cv2.absdiff(reference, rendered)
+cv2.imwrite("comparison-overlay.png", overlay)
+cv2.imwrite("comparison-difference.png", difference)
+```
+
+Inspect the overlay, difference image, and region crops alongside the arrow inventory and source image. Do not treat one global pixel score as proof of correctness: antialiasing and font rasterization create harmless pixel differences, while a short reversed arrow can matter semantically. Keep a defect ledger with region, expected result, observed result, and correction. Repeat edit/export/compare cycles until critical text, geometry, and connector defects are resolved; document any remaining minor differences and their coordinates.
 
 ## Design-System Integration
 

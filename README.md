@@ -47,7 +47,7 @@ research-data-availability
 research-final-audit
 ```
 
-The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The bundled skill manifests currently identify both as version 2.3.0.
+The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The bundled skill manifests currently identify both as version 2.4.0.
 
 ## Install Skills On A New Computer
 

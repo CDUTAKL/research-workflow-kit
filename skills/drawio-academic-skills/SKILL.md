@@ -1,6 +1,6 @@
 ---
 name: drawio-academic-skills
-version: "2.3.0"
+version: "2.4.0"
 description: "Publication-figure overlay for draw.io. Use instead of the general drawio skill whenever a diagram is for a paper, thesis, dissertation, journal, conference, IEEE/ACM submission, manuscript, camera-ready, Word/LaTeX figure, or other publication. Applies venue, figure-type, color, caption/legend, formula, and paper-readability gates for architecture, workflow, roadmap, network-topology, and replicated paper figures. Runs offline and YAML-first through the sibling ../drawio base for CLI, references, themes, schemas, styles, and Desktop export; never requires MCP or a live backend."
 license: MIT
 homepage: https://github.com/bahayonghang/drawio-skills
@@ -201,7 +201,10 @@ Do not claim completion until:
 - legends use compact form (single multi-line text node, not many separate nodes)
 - colors are not the only carrier of meaning
 - visual self-check used the exported SVG or Desktop-exported artifact before any live/browser preview, checking overlap, clipped text, connector-label clearance, arrows crossing text/nodes, missing modules, and mismatch from the confirmed plan/source
-- if a visible defect was found, the YAML spec was corrected and rerendered once before final reporting
+- for raster-reference replication, use the base replicate workflow's OpenCV measurement pass for high-fidelity requests and keep `geometry-manifest.json` in the figure work directory; if OpenCV is unavailable, record a manual-measurement fallback accurately
+- inventory every visible arrow by source, target, anchors, direction, waypoints, line style, and arrowhead; confirm each branch and junction against the exported artifact
+- compare registered same-canvas exports using an overlay, difference image, and region crops; do not use a viewer screenshot when an export exists
+- repeat edit/export/compare cycles until no critical text, geometry, or arrow mismatch remains; document remaining minor differences with their regions and causes
 - requested Desktop exports were attempted or clearly reported as unavailable
 - no MCP config, MCP server, or live backend is required for the result
 
