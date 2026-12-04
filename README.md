@@ -92,6 +92,22 @@ New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.codex\skills"
 Copy-Item -Recurse -Force .\skills\* "$env:USERPROFILE\.codex\skills\"
 ```
 
+## Draw.io Skill Runtime
+
+The academic overlay uses the sibling `drawio` base skill. Node.js 20+ is required. After the repository installer copies the skills, install the base CLI dependencies:
+
+```bash
+npm ci --prefix ~/.codex/skills/drawio/scripts
+```
+
+On Windows PowerShell:
+
+```powershell
+Push-Location "$env:USERPROFILE\\.codex\\skills\\drawio\\scripts"
+npm ci
+Pop-Location
+```
+
 ## Initialize A New Research Project
 
 ### macOS / Linux
