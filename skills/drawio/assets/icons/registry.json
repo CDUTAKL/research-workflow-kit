@@ -1,0 +1,39 @@
+{
+  "version": "1.0.0",
+  "purpose": "Local resolver registry for draw.io official shape namespaces and user-added SVG assets.",
+  "sources": [
+    { "id": "drawio-official", "kind": "mxgraph-namespace", "note": "Resolved by draw.io Desktop/renderer; the full official catalog is not vendored here." },
+    { "id": "local-svg", "kind": "filesystem", "path": "~/.drawio-icons" }
+  ],
+  "namespaces": {
+    "aws": "mxgraph.aws4.",
+    "azure": "mxgraph.azure.",
+    "gcp": "mxgraph.gcp2.",
+    "k8s": "mxgraph.kubernetes.",
+    "kubernetes": "mxgraph.kubernetes.",
+    "cisco": "mxgraph.cisco.",
+    "cisco19": "mxgraph.cisco19.",
+    "ibm": "mxgraph.ibm.",
+    "redhat": "mxgraph.redhat.",
+    "vmware": "mxgraph.vmware.",
+    "sap": "mxgraph.sap.",
+    "oracle": "mxgraph.oracle."
+  },
+  "aliases": {
+    "aws.lambda": "aws.lambda",
+    "aws.s3": "aws.s3",
+    "aws.ec2": "aws.ec2_instance",
+    "aws.rds": "aws.rds_instance",
+    "aws.alb": "aws.application_load_balancer",
+    "aws.api-gateway": "aws.api_gateway",
+    "cisco.firewall": "cisco.firewalls.firewall",
+    "cisco.ap": "cisco.wireless.access_point",
+    "k8s.pod": "kubernetes.pod",
+    "k8s.service": "kubernetes.service"
+  },
+  "custom": {
+    "path": "~/.drawio-icons",
+    "manifest": "~/.drawio-icons/manifest.json",
+    "format": "{id}.svg"
+  }
+}

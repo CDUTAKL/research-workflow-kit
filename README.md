@@ -31,6 +31,8 @@ research-workflow-kit/
 ## Included Skills
 
 ```text
+drawio
+drawio-academic-skills
 research-workflow-orchestrator
 research-paper-plan
 research-literature-review
@@ -44,6 +46,8 @@ research-paper-writing
 research-data-availability
 research-final-audit
 ```
+
+The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The bundled skill manifests currently identify both as version 2.3.0.
 
 ## Install Skills On A New Computer
 
@@ -66,6 +70,8 @@ Recommended verification:
 .venv/bin/python -c "import requests, matplotlib, pandas, pptx, numpy"
 test -f ~/.codex/skills/research-workflow-orchestrator/SKILL.md
 test -f ~/.codex/skills/semanticscholar-skill/s2.py
+test -f ~/.codex/skills/drawio/SKILL.md
+test -f ~/.codex/skills/drawio-academic-skills/SKILL.md
 ```
 
 ### macOS / Linux Manual Copy
