@@ -33,6 +33,6 @@ Use this checklist for `meta.profile: academic-paper`.
 
 - Record the original canvas size, crop, and orientation; store measured container bounds, palette samples, and confidence in `geometry-manifest.json`.
 - For requested high-fidelity or 1:1 redraws, use OpenCV to measure candidate geometry and create a source-aligned overlay and difference image. Confirm detected contours and colors against the reference.
-- Transcribe labels and connection meaning manually. Audit every arrow's source, target, anchors, direction, waypoints, line style, and arrowhead, including each branch at a bus junction.
+- Transcribe labels and connection meaning manually. Audit every arrow's source, target, anchors, direction, waypoints, line style, and arrowhead, including each branch at a bus junction; store the inventory in `geometry-manifest.json`.
 - Compare at the same canvas dimensions and inspect region crops; keep a defect ledger and repeat export/compare/fix cycles until critical mismatches are resolved.
 - If OpenCV is unavailable, record manual pixel measurements and state that OpenCV QA was not run.

@@ -202,7 +202,7 @@ Do not claim completion until:
 - colors are not the only carrier of meaning
 - visual self-check used the exported SVG or Desktop-exported artifact before any live/browser preview, checking overlap, clipped text, connector-label clearance, arrows crossing text/nodes, missing modules, and mismatch from the confirmed plan/source
 - for raster-reference replication, use the base replicate workflow's OpenCV measurement pass for high-fidelity requests and keep `geometry-manifest.json` in the figure work directory; if OpenCV is unavailable, record a manual-measurement fallback accurately
-- inventory every visible arrow by source, target, anchors, direction, waypoints, line style, and arrowhead; confirm each branch and junction against the exported artifact
+- inventory every visible arrow by source, target, anchors, direction, waypoints, line style, and arrowhead; save it in `geometry-manifest.json` and confirm each branch and junction against the exported artifact
 - compare registered same-canvas exports using an overlay, difference image, and region crops; do not use a viewer screenshot when an export exists
 - repeat edit/export/compare cycles until no critical text, geometry, or arrow mismatch remains; document remaining minor differences with their regions and causes
 - requested Desktop exports were attempted or clearly reported as unavailable

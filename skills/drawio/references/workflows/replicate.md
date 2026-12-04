@@ -124,6 +124,20 @@ Use this measurement-first path for raster-reference redraws, especially when th
   ],
   "palette": [
     {"hex": "#E84D88", "role": "step-1 outline", "confidence": 0.95, "method": "opencv-interior-sample"}
+  ],
+  "arrows": [
+    {
+      "id": "edge-001",
+      "source": "extract",
+      "target": "train",
+      "sourceAnchor": "east",
+      "targetAnchor": "west",
+      "direction": "forward",
+      "waypoints": [[320, 172]],
+      "style": {"color": "#4D9DE0", "width": 2, "pattern": "solid", "arrowhead": "block"},
+      "confidence": 0.95,
+      "method": "manual-trace"
+    }
   ]
 }
 ```
