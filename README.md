@@ -1,5 +1,7 @@
 # Research Workflow Kit
 
+[四库统一版本清单](VERSIONS.md) · [EVCS 主仓库（私有）](https://github.com/CDUTAKL/EVCS-StationGraph-EventResidual/tree/main)
+
 A reusable Codex research workflow kit for thesis and paper projects.
 
 This repository contains:
