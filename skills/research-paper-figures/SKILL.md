@@ -13,8 +13,9 @@ Use this skill to plan and produce figures and tables that support paper claims.
 - Use manuscript-facing `FIG-*` IDs for final figures, tables, and architecture visuals; map legacy `Fig-*`, `Table-*`, or `Arch-*` labels before final audit.
 - Prefer reproducible plots from data over screenshots.
 - For data-backed figures, confirm source data or data-availability status when `docs/thesis/data-availability.md` exists.
-- For model architecture, method pipeline, workflow, and other schematic figures, first create or select a strong visual reference. Image Gen Skill is the preferred fast reference generator when the user wants an attractive layout, palette, or composition.
-- Treat Image Gen outputs as visual references only. Check their content accuracy, then redraw formal structured diagrams from source-of-truth records in draw.io by default. Export SVG/PDF/PNG from draw.io; use Presentations/PPTX for defense-slide packaging.
+- For route diagrams, method architecture diagrams, mechanism diagrams, workflow diagrams, and system-structure figures, prefer the local `drawio-academic-skills` overlay backed by the sibling `drawio` skill. Use its YAML-first, offline, editable `.drawio` + SVG workflow as the default formal route.
+- For a new academic figure with no user-supplied reference image, Image Gen is a required visual-baseline stage: `Image Gen -> content/topology/palette/layout check -> native draw.io redraw`. If the user provides a reliable reference image, use that image instead. Never treat the generated bitmap as the final manuscript figure.
+- Use an academic PPT template as a secondary route when a suitable template exists and PPTX editability or defense-slide packaging is more valuable. Use Presentations/PPTX for packaging, not as a prerequisite for every schematic.
 - Use Python or the Nature-style renderer for data-backed plots. Use Figma or BioRender only as optional polish/refinement tools when draw.io/Python output needs a stronger visual finish.
 - Use Build Web Data Visualization rules for chart choice, dashboard charts, evidence graphs, interaction design, accessible contrast, label readability, responsive layout, and visual regression/QA planning.
 - Use `docs/thesis/figure-style-qa.md` before advisor-facing or final thesis figures are marked ready.
@@ -35,16 +36,19 @@ Read `references/workflow.md` for figure planning, plotting conventions, Nature-
 5. For publication-level or "Nature-style" figures, establish the figure contract before plotting: core conclusion, evidence chain, panel hierarchy, backend, dimensions, editable text, source-data traceability, and export formats.
 6. For final or advisor-facing figures, run `figure-style-qa.md` and the figure audit standard before presenting them as ready.
 7. For advisor-facing visuals, record a Product Design readability review separately from scientific figure QA; Product Design checks whether people can understand the artifact, while Build Web Data Visualization checks whether data encodings are truthful.
-8. For schematic figures, run the visual-reference route before formal drawing:
-   - generate/select a visual reference, preferably with Image Gen Skill when the target is a polished model/method diagram;
-   - audit the reference for architecture/content mistakes;
-   - preserve the style decisions that work;
-   - redraw the final structured diagram from source-of-truth records in draw.io by default;
-   - export SVG/PDF/PNG and, when needed, place the exported asset into PPTX slides.
-   - when working on Windows with Microsoft Visio, optionally use the Visio JSON-plan route and record `.vsdx` plus exports.
+8. For schematic figures, run the local academic draw.io route before formal delivery:
+   - freeze the figure contract: conclusion, source records, module list, arrows, labels, and caption wording;
+   - generate a visual reference when no reliable source image exists, or inspect the supplied reference, then check scientific content, topology, labels, palette, spacing, and unsupported modules before redraw;
+   - create a reference-to-spec reconciliation table with stable node IDs, edge IDs, layout anchors, visual tokens, and explicit uncertainties;
+   - author the canonical YAML/spec and render native draw.io cells through `drawio-academic-skills` and its sibling `drawio` CLI;
+   - use Graphviz/ELK for first-pass placement, then freeze reference-critical modules, formulas, legends, and section anchors before manual refinement;
+   - inspect exported SVG/PNG for text overflow, broken arrows, inconsistent borders, clipped formulas, and node-budget problems;
+   - run the local icon catalog validator when custom SVG icons are used and record source/license provenance;
+   - export editable `.drawio` + SVG by default, with PNG/PDF/JPG when requested or available;
+   - use an academic PPT template as a secondary route when a suitable template exists, and package the final figure into PPTX when needed for defense.
 9. For common result figures, prefer the local Nature-style template renderer in `skills/research-paper-figures/scripts/nature_plot_templates.py` or the installed equivalent under `~/.codex/skills/research-paper-figures/scripts/`: write or inspect a figure spec JSON, render SVG/PDF/PNG, and review the QA report.
-10. For network architecture diagrams, prefer editable vector/PPT-style shapes, feature-map stacks, module grouping, and clean hierarchy over generic rectangular flowcharts.
-11. For network architecture diagrams, record the source of truth (`model.py`, paper, `.network.json`, or manual architecture spec), then redraw formally in draw.io by default. Use SVG/PDF/PNG exports for the thesis and PPTX packaging for defense. Figma/BioRender remain optional polish tools; legacy renderers may remain structure helpers.
+10. For network architecture diagrams, prefer editable vector shapes, feature-map stacks, module grouping, and clean hierarchy over generic rectangular flowcharts.
+11. For network architecture diagrams, record the source of truth (`model.py`, paper, `.network.json`, or manual architecture spec), create a visual reference with Image Gen when no reliable image is supplied, then redraw formally through `drawio-academic-skills` by default. Use SVG/PDF/PNG exports for the thesis and PPTX packaging for defense. Figma/BioRender remain optional polish tools; legacy renderers may remain structure helpers.
 12. When asked to generate plots, inspect available data and use project-standard Python tooling if present unless the user explicitly requests R.
 13. For web dashboard or interactive evidence visuals, keep the source record in `docs/thesis/`, use the local dashboard only as a rendering/action layer, and verify that the chart remains legible on desktop and mobile.
 
@@ -63,12 +67,13 @@ Always include:
 - caption draft
 - plotting/style rules
 - publication-grade figure contract when relevant
-- visual reference path, content-accuracy check, and style-to-redraw notes when a schematic/model/method figure is involved
+- draw.io spec/source paths, Image Gen or other reference path when used, and PPT template path/PPTX edit notes only when the secondary PPT route is chosen
+- reference-to-spec reconciliation path, layout engine used, frozen-anchor record, and icon-catalog validation result when applicable
 - Nature-style figure audit findings when reviewing final figures
 - figure-style QA status for advisor-facing or final visuals
 - Nature-style figure spec, template type, generated files, and QA report when a common result figure is produced
 - network-architecture visual grammar when relevant
-- formal redraw tool, draw.io source/export paths, source-of-truth record, generated files, metadata/C2PA check, and QA report when a network architecture figure is produced
+- formal drawing/editing tool, PPTX/draw.io source/export paths, source-of-truth record, generated files, metadata/provenance check, and QA report when a network architecture or method figure is produced
 - platform route: `local_mac_drawio` or `windows_visio` when a reference image is replicated
 - LaTeX or Word insertion advice
 

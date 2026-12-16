@@ -57,17 +57,18 @@
   },
   "typography": {
     "fontFamily": {
-      "primary": "Arial, Helvetica, sans-serif",
+      "primary": "Times New Roman, Georgia, serif",
+      "cjk": "Times New Roman, SimSun",
       "monospace": "Courier New, Courier, monospace",
       "formula": "Times New Roman, STIX Two Math, serif"
     },
     "fontSize": {
-      "xs": 9,
-      "sm": 10,
-      "md": 11,
-      "lg": 12,
-      "xl": 14,
-      "2xl": 16
+      "xs": 12,
+      "sm": 14,
+      "md": 16,
+      "lg": 18,
+      "xl": 20,
+      "2xl": 22
     },
     "fontWeight": {
       "normal": 400,
@@ -95,8 +96,8 @@
       "strokeColor": "#2196F3",
       "strokeWidth": 1.5,
       "fontColor": "#212121",
-      "fontSize": 11,
-      "fontFamily": "Arial, Helvetica, sans-serif",
+      "fontSize": 20,
+      "fontFamily": "Times New Roman, Georgia, serif",
       "rounded": 6
     },
     "service": {
@@ -216,16 +217,16 @@
       "strokeWidth": 1.5,
       "dashed": false,
       "dashPattern": null,
-      "endArrow": "block",
-      "endFill": true
+      "endArrow": "open",
+      "endFill": false
     },
     "data": {
       "strokeColor": "#424242",
       "strokeWidth": 1.5,
       "dashed": true,
       "dashPattern": "6 4",
-      "endArrow": "block",
-      "endFill": true
+      "endArrow": "open",
+      "endFill": false
     },
     "optional": {
       "strokeColor": "#9E9E9E",
@@ -248,8 +249,8 @@
       "strokeWidth": 1.5,
       "dashed": false,
       "dashPattern": null,
-      "endArrow": "block",
-      "endFill": true,
+      "endArrow": "open",
+      "endFill": false,
       "startArrow": "block",
       "startFill": true
     },
@@ -258,16 +259,16 @@
       "strokeWidth": 1.5,
       "dashed": true,
       "dashPattern": "8 4",
-      "endArrow": "block",
-      "endFill": true
+      "endArrow": "open",
+      "endFill": false
     },
     "residual": {
       "strokeColor": "#9C27B0",
       "strokeWidth": 1.5,
       "dashed": false,
       "dashPattern": null,
-      "endArrow": "block",
-      "endFill": true
+      "endArrow": "open",
+      "endFill": false
     },
     "attention": {
       "strokeColor": "#FF5722",
@@ -284,7 +285,7 @@
     "strokeWidth": 1.5,
     "rounded": 8,
     "padding": 24,
-    "labelFontSize": 12,
+    "labelFontSize": 22,
     "labelFontWeight": 700,
     "labelFontColor": "#212121",
     "dashed": true,

@@ -17,10 +17,18 @@ Before rendering, decide:
 
 1. Venue or audience.
 2. `meta.figureType`: `architecture`, `roadmap`, or `workflow`.
-3. Color policy: monochrome, grayscale-safe accent, or color PDF.
+3. Palette selection and safety policy: venue recommendation, colorblind safety, and grayscale/print safety.
 4. Caption and legend requirements.
 5. Formula/text placement fidelity.
 6. Requested exports and whether draw.io Desktop is required.
+
+## Palette and Print Policy
+
+Use the single venue mapping in `academic-figure-playbook.md § Venue Palette Mapping`; do not maintain a second recommendation table here. Theme and palette remain independent: theme owns academic typography/layout treatment, while `meta.palette` supplies category colors.
+
+When `meta.print.target` is `cn-thesis`, `ieee-single`, or `ieee-double`, a selected palette with `grayscaleSafe: false` emits `PALETTE_PRINT_GATE`. Normal validation reports a warning; strict validation escalates it to an error and recommends `ieee-bw` or `tol-high-contrast`. A non-colorblind-safe academic palette emits `PALETTE_CVD_NOTICE` as info so an intentional aesthetic choice remains possible.
+
+Completion reports name the selected palette, its colorblind/grayscale safety flags, and any print-gate downgrade.
 
 ## Source Understanding
 
@@ -108,8 +116,9 @@ For model-architecture and mechanism figures, compress repeated layers into stag
 
 Captions, callouts, legends, and annotation labels follow the base rule in `../drawio/references/docs/design-system/tokens.md` § Text & Label Styling. Two points matter most for publication figures:
 
-- **Transparent, no white box.** Use `fillColor=none` and `labelBackgroundColor=none`. A white rectangle behind text occludes the figure and reads as unfinished in a paper; if a label sits on a busy region, prefer a darker font or relocation, and use only a restrained tint as a deliberate exception — never a hard `#FFFFFF` block.
-- **Content-sized boxes.** Size a text/callout box just wider than its longest line, not to a container or source-image region, so captions and callouts stay independently placeable and do not overlap modules or connectors.
+- **Transparent, no white box.** Plain text boxes always render `fillColor=none;strokeColor=none;labelBackgroundColor=none` — the base converter enforces this and warns on white fills. A white rectangle behind text occludes the figure and reads as unfinished in a paper; if a label sits on a busy region, prefer a darker font or relocation, and use a `formula` node or shape node with a restrained tint as the deliberate exception — never a hard `#FFFFFF` block.
+- **Content-sized boxes.** Size a text/callout box just wider than its longest line, not to a container or source-image region, so captions and callouts stay independently placeable and do not overlap modules or connectors. Vertical CJK labels are one character per line with explicit newlines.
+- **Native straight connectors.** Publication figures follow the base edge rules: bound edges only (no arrow-shape stand-ins), collinear no-waypoint orthogonal edges, and bold `endSize=12` open heads (unfilled "V"; block/classic only on explicit request, UML/ER markers keep their own fill); run `--validate --strict` before export.
 
 ## Optional Image Preview
 
@@ -135,6 +144,10 @@ Prompt constraints:
 - Avoid decorative gradients, stock imagery, icons used as decoration, heavy shadows, and diagonal connector arrows.
 - Treat generated text as approximate. Correct exact labels, formulas, and captions in YAML.
 
+## Local Raster Assets
+
+When a Publication Figure must keep an atomic PNG/JPEG that native shapes cannot rebuild, use the sibling base `assets` registry and `node.image` (see `../drawio/references/docs/local-image-assets.md`). Do not put a file path in `node.icon`. For `meta.profile: academic-paper`, every referenced asset must have a non-empty `raster_reason`, `atomic_raster_unit: true`, and `contains_reconstructable_content: false`. Compress oversized files with the documented Pillow recipe outside the CLI; do not add runtime image libraries.
+
 ## Bundle Contract
 
 Default academic final delivery is:
@@ -149,9 +162,13 @@ Work-dir sidecars are still part of the reproducible bundle, but should live in 
 
 PNG/PDF/JPG are optional Desktop-enhanced exports. If Desktop is unavailable, report the missing export and provide the editable `.drawio`, SVG, work-dir sidecars, and fallback command or URL.
 
+IEEE vector submissions accept PS/EPS/PDF only (SVG is not on the accepted list). When the target venue is IEEE or applies similar rules, recommend a Desktop-exported PDF alongside the standard bundle; the default `.drawio` + `.svg` contract stays unchanged.
+
 ## Visual Verification
 
 Use exported artifacts for paper-readability checks before any browser path:
+
+Apply the shared preview, structured issue, YAML-first rework, and stopping contract from `../../../drawio/references/workflows/visual-review.md`. This overlay adds the publication checks below; it does not redefine the shared issue taxonomy or runtime.
 
 1. Inspect the generated SVG when the current environment can view it.
 2. If a raster or final-fidelity check is needed and draw.io Desktop is available, inspect the Desktop-exported PNG/PDF/JPG or embedded `.drawio.svg`.
@@ -167,7 +184,14 @@ For the first exported artifact, check:
 - missing modules, wrong grouping, or visual mismatch from the confirmed plan/source;
 - colors being the only carrier of meaning.
 
-If a visible defect is found, adjust the YAML spec and rerender once. After that correction pass, report the result instead of starting an open-ended polish loop.
+If a visible defect is found, adjust the YAML spec and rerender once. Any further correction follows the shared loop limits. Academic review additionally requires A4 readability, caption/legend integrity, formula fidelity, and print-safe meaning before reporting the result.
+
+For a projection drift figure, keep the base runtime and report unchanged.
+Publication review must preserve the explicit `[ADDED]`, `[REMOVED]`,
+`[CHANGED]`, and `[UNCHANGED]` text, the legend, changed-key evidence, and the
+dashed removed relation in grayscale/print output. The academic overlay may
+adjust typography and placement only; it must not copy or reinterpret the
+snapshot adapter or comparator.
 
 ## References
 

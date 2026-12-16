@@ -4,7 +4,7 @@
 
 这个目录刻意保持轻量。它依赖 sibling Draw.io Base Skill：`../drawio`，不再复制 base runtime 文件。
 
-> 版本说明：本仓库中的 Draw.io Base 与 Academic Overlay 配套版本均为 `2.4.0`。Academic Overlay 继续保持薄层设计；共享 CLI、schema、themes 与 workflow 资源位于 sibling Draw.io Base。
+> 版本说明：本薄层 Overlay 跟随仓库发布版本 `2.8.1`。共享作图能力仍由 sibling Draw.io Base Skill 提供，本 Overlay 只维护出版策略与学术示例。
 
 ## 必需的 sibling base
 

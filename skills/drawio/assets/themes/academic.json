@@ -44,16 +44,17 @@
   "typography": {
     "fontFamily": {
       "primary": "Times New Roman, Georgia, serif",
+      "cjk": "Times New Roman, SimSun",
       "monospace": "Courier New, Courier, monospace",
       "formula": "Latin Modern, STIX Two Math, Times New Roman, serif"
     },
     "fontSize": {
-      "xs": 9,
-      "sm": 10,
-      "md": 11,
-      "lg": 12,
-      "xl": 14,
-      "2xl": 16
+      "xs": 12,
+      "sm": 14,
+      "md": 16,
+      "lg": 18,
+      "xl": 20,
+      "2xl": 22
     },
     "fontWeight": {
       "normal": 400,
@@ -81,7 +82,7 @@
       "strokeColor": "#1E1E1E",
       "strokeWidth": 1,
       "fontColor": "#1E1E1E",
-      "fontSize": 11,
+      "fontSize": 20,
       "fontFamily": "Times New Roman, Georgia, serif",
       "rounded": 0
     },
@@ -118,6 +119,30 @@
       "fillColor": "#FFFFFF",
       "strokeColor": "#1E1E1E",
       "strokeWidth": 1
+    },
+    "llm": {
+      "fillColor": "#F5F5F5",
+      "strokeColor": "#1E1E1E"
+    },
+    "agent": {
+      "fillColor": "#FFFFFF",
+      "strokeColor": "#1E1E1E"
+    },
+    "vector_store": {
+      "fillColor": "#F5F5F5",
+      "strokeColor": "#1E1E1E"
+    },
+    "memory": {
+      "fillColor": "#FAFAFA",
+      "strokeColor": "#1E1E1E"
+    },
+    "tool": {
+      "fillColor": "#FFFFFF",
+      "strokeColor": "#4B4B4B"
+    },
+    "gateway": {
+      "fillColor": "#E5E5E5",
+      "strokeColor": "#1E1E1E"
     }
   },
   "connector": {
@@ -126,16 +151,16 @@
       "strokeWidth": 1.5,
       "dashed": false,
       "dashPattern": null,
-      "endArrow": "block",
-      "endFill": true
+      "endArrow": "open",
+      "endFill": false
     },
     "data": {
       "strokeColor": "#1E1E1E",
       "strokeWidth": 1.5,
       "dashed": true,
       "dashPattern": "6 4",
-      "endArrow": "block",
-      "endFill": true
+      "endArrow": "open",
+      "endFill": false
     },
     "optional": {
       "strokeColor": "#6B6B6B",
@@ -160,6 +185,46 @@
       "dashPattern": null,
       "endArrow": "none",
       "endFill": false
+    },
+    "control": {
+      "strokeColor": "#1E1E1E",
+      "strokeWidth": 1.5,
+      "dashed": false,
+      "dashPattern": null,
+      "endArrow": "open",
+      "endFill": false
+    },
+    "memory_read": {
+      "strokeColor": "#4B4B4B",
+      "strokeWidth": 1.5,
+      "dashed": false,
+      "dashPattern": null,
+      "endArrow": "open",
+      "endFill": false
+    },
+    "memory_write": {
+      "strokeColor": "#4B4B4B",
+      "strokeWidth": 1.5,
+      "dashed": true,
+      "dashPattern": "5 3",
+      "endArrow": "open",
+      "endFill": false
+    },
+    "async": {
+      "strokeColor": "#6B6B6B",
+      "strokeWidth": 1,
+      "dashed": true,
+      "dashPattern": "4 2",
+      "endArrow": "open",
+      "endFill": false
+    },
+    "feedback": {
+      "strokeColor": "#1E1E1E",
+      "strokeWidth": 1.5,
+      "dashed": false,
+      "dashPattern": null,
+      "endArrow": "open",
+      "endFill": false
     }
   },
   "module": {
@@ -168,7 +233,7 @@
     "strokeWidth": 1,
     "rounded": 0,
     "padding": 24,
-    "labelFontSize": 12,
+    "labelFontSize": 22,
     "labelFontWeight": 700,
     "labelFontColor": "#1E1E1E"
   },

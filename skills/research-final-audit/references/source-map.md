@@ -21,11 +21,16 @@ This skill is a lightweight Codex-native synthesis for final paper and thesis ch
 - `external-skill-candidates/nature-skills/skills/nature-writing`
   - MIT licensed. Used as inspiration for advisor-tier thesis writing checks.
 - `external-skill-candidates/nature-skills/skills/nature-reviewer`
-  - Not present in the local referenced snapshot; when available upstream, use only as reviewer-style inspiration for advisor/final audit, not as a submission workflow.
+  - Upstream refreshed at `6655831b8270e0bb48cbcdec22220a56c561de58` (2026-10-05; Apache-2.0 at refreshed HEAD; older `8990143` snapshot was MIT). Used as inspiration for isolated reviewer contexts, frozen shared inputs, three emphasis-weighted reports, cross-review synthesis, and a separate forensic consistency audit. Local adaptation in `reviewer-simulation.md`; no upstream code is copied.
+- Updated reviewer/writing audit ideas also informed `manuscript-consistency-audit.md`: cross-location number/claim/table reconciliation, scope and metric checks, and statistical reporting safeguards. Local rules reject error-bar-overlap heuristics and distinguish null-hypothesis testing from equivalence testing.
 - `external-skill-candidates/nature-skills/skills/nature-paper2ppt`
   - MIT licensed. Used as inspiration for paper-to-PPT evidence routing and Chinese academic presentation QA.
 - `external-skill-candidates/nature-skills/skills/nature-data`
   - MIT licensed. Used as inspiration for data availability statements, access restrictions, data dictionaries, and provenance checks.
+- `external-skill-candidates/nature-skills/skills/_shared/core/terminology-ledger.md`
+  - MIT licensed. Used as inspiration for terminology consistency checks across manuscript sections. Local adaptation in `docs/thesis/terminology-ledger.md`.
+- `external-skill-candidates/nature-skills/skills/_shared/core/paper-type-taxonomy.md`
+  - MIT licensed. Used as inspiration for paper-type classification before audit emphasis selection. Local adaptation in `docs/thesis/paper-type-taxonomy.md`.
 - `external-skill-candidates/codex-autoresearch`
   - MIT licensed. Used as inspiration for iteration logs, state snapshots, and verify/guard audit records.
 - `external-skill-candidates/PaperOrchestra`

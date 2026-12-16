@@ -11,7 +11,7 @@
 
 | Evidence need | Recommended visual |
 |---|---|
-| Method flow | pipeline diagram or Mermaid flowchart |
+| Method flow | Academic draw.io workflow; PPT template as a secondary route when a suitable editable template exists |
 | Model architecture | network architecture figure with feature-map stacks, module groups, and inset blocks; read `network-architecture-figure.md` |
 | Main comparison | table plus `grouped_bar` or point plot |
 | Trend over parameter/time | `line_trend` with markers and optional uncertainty |
@@ -56,41 +56,41 @@ Use this contract when the user asks for a publication-quality figure, Nature-st
 
 For this Mac + Codex workflow, use Python/Matplotlib/Seaborn by default for data-backed plots when the project is Python-based. Use R/ggplot only when the user explicitly requests R or supplies an R plotting workflow.
 
-## Mandatory Visual Reference Route
+## Structured Diagram Draw.io Route
 
-Use this route for model architecture diagrams, method overview figures, workflow diagrams, process schematics, conceptual mechanism figures, and other visuals where composition and visual hierarchy matter.
+Use this route for route diagrams, method architecture diagrams, mechanism diagrams, workflow diagrams, process schematics, conceptual mechanism figures, and other visuals where editable structure, source traceability, and controlled layout matter. The local `drawio-academic-skills` overlay is the default formal authoring route. For a new figure without a reliable source image, Image Gen is a required visual-baseline stage before native redraw; a supplied source image can serve as the baseline. The generated bitmap is never the final artifact.
 
 ```text
 Figure intent
--> Image Gen Skill visual reference
--> content-accuracy check
--> style decision extraction
--> formal redraw in draw.io from source of truth
--> SVG/PDF/PNG/PPTX export
--> metadata/provenance check
+-> freeze evidence/topology contract
+-> Image Gen when no reliable source image exists, otherwise supplied reference-image stage
+-> content/topology accuracy check
+-> native draw.io authoring via drawio-academic-skills + drawio base
+-> exported SVG self-check
+-> .drawio/SVG/PDF/PNG export
+-> optional PPTX packaging or secondary PPT-template route
 -> figure audit
 ```
 
 Rules:
 
-- Image Gen Skill is the preferred first pass for attractive composition, palette, layout, and visual hierarchy.
-- The generated image is a reference, not a source of scientific truth.
-- Check the reference before redrawing: module names, arrows, layer order, tensor shapes, labels, symbols, legends, and any numeric values.
-- If the reference is visually strong but contains mistakes, keep the useful style decisions and correct the scientific content during formal redraw.
-- Redraw structured model, method, workflow, evidence graph, and architecture diagrams in draw.io by default. Use Python or the Nature-style renderer for data-backed plots. Use Figma/BioRender only as optional polish layers after the source-traceable draw.io/Python output exists.
+- Academic draw.io is the default formal authoring route because it preserves native editable cells, YAML/spec traceability, offline reproducibility, and controlled connector topology.
+- An Image Gen result or supplied reference image is a visual/layout aid only. Check module names, arrows, tensor shapes, labels, symbols, legends, and numeric values before rebuilding it with native draw.io cells.
+- An academic PPT template is a secondary route when a suitable template exists or PPTX-native editing is specifically needed. The template is a layout carrier, not a source of scientific truth.
+- Use Python or the Nature-style renderer for data-backed plots. Use Figma/BioRender only as optional polish layers after source-traceable draw.io/Python output exists.
 - The final thesis/manuscript figure must trace to source-of-truth records such as `.network.json`, `model.py`, experiment CSV/JSON, figure spec JSON, or a paper/code source note.
-- Before final use, check that exported manuscript assets do not contain unwanted Image Gen C2PA/OpenAI provenance metadata.
+- If Image Gen inspiration was used at any point, check that final manuscript assets do not contain unwanted generated-image provenance metadata.
 
 Record the route in `docs/thesis/figure-plan.md`:
 
 | Field | Meaning |
 |---|---|
-| `visual_reference` | path to Image Gen reference image or other style reference |
-| `reference_source` | imagegen, paper-example, Figma draft, hand sketch, or existing figure |
-| `reference_accuracy_check` | pass/revise/failed, with exact content issues |
-| `style_to_reuse` | layout, palette, panel hierarchy, icon style, typography notes |
+| `visual_reference` | Image Gen/reference image path; required for a new text-only schematic, or supplied by the user for replication; PPT template path only when the secondary PPT route is chosen |
+| `reference_source` | Image Gen output, paper-example, supplied figure, PPT template, Figma draft, or hand sketch; record why the selected baseline is trustworthy |
+| `reference_accuracy_check` | pass/revise/failed, with exact content and layout issues |
+| `style_to_reuse` | layout, palette, panel hierarchy, line style, typography notes |
 | `source_of_truth` | `.network.json`, `model.py`, experiment data, or cited source |
-| `formal_redraw_tool` | draw.io by default for structured diagrams; Python/Nature-style renderer for data plots; Figma/BioRender/PPTX/SVG/TikZ only when justified |
+| `formal_redraw_tool` | `drawio-academic-skills` + sibling `drawio` by default; PPTX-safe editing as a secondary route; Python/Nature-style renderer for data plots |
 | `final_export_path` | manuscript-ready output path |
 | `metadata_check` | pending/pass/revise for C2PA/OpenAI/provenance metadata |
 
@@ -180,10 +180,10 @@ Neural-network architecture figures are not ordinary flowcharts. Use `references
 When producing a neural-network architecture figure, use this handoff:
 
 ```text
-Image Gen Skill visual reference
+PPT template or optional visual reference
   -> reference accuracy check
   -> source-of-truth architecture spec
-  -> draw.io formal redraw
+  -> PPTX-safe editing or draw.io formal redraw
   -> SVG/PDF/PNG/PPTX target
   -> metadata and figure audit
   -> docs/thesis/network-architecture-figures.md

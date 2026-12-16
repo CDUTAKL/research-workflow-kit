@@ -63,8 +63,11 @@ meta:
   # Theme selection (required)
   theme: tech-blue # tech-blue | academic | academic-color | nature | dark | high-contrast | custom-name
 
+  # Optional category-color palette layered over the theme
+  palette: okabe-ito
+
   # Layout direction
-  layout: horizontal # horizontal | vertical | hierarchical
+  layout: horizontal # horizontal | vertical | hierarchical | star | mesh | tiered
 
   # Canvas sizing
   canvas: auto # auto | WIDTHxHEIGHT, e.g. 800x600 or 1200x800
@@ -110,6 +113,21 @@ meta:
 | `dark`           | Dark mode presentations                      |
 | `high-contrast`  | Maximum contrast for accessibility and print |
 
+### Palette Options
+
+`meta.palette` is optional and independent from `meta.theme`. It replaces semantic/category colors while preserving theme typography, spacing, shapes, connector line styles, modules, and canvas. Omitting it preserves existing theme output. Content-neutral `text` and `formula` nodes never join palette mapping: they always inherit theme styling and stay out of palette usage.
+
+Bundled names and safety metadata are indexed in `references/examples/palettes/README.md`. User palettes load from `~/.drawio-skill/palettes/` and may override a bundled name. Explicit unknown, malformed, or invalid palettes are hard errors and list available names.
+
+```yaml
+meta:
+  theme: academic
+  palette: ieee-bw
+  print: { target: ieee-single }
+```
+
+`--validate` checks actual rendered palette usage for grayscale separation, boundary contrast, category capacity, academic CVD notices, and print safety. Under `--strict`, a grayscale-unsafe palette with `cn-thesis`, `ieee-single`, or `ieee-double` fails and suggests `ieee-bw` or `tol-high-contrast`.
+
 ### Font Policy
 
 Use `meta.font` when you need deterministic diagram typography.
@@ -118,14 +136,16 @@ Use `meta.font` when you need deterministic diagram typography.
 meta:
   font:
     primary: Times New Roman
-    cjk: Simsun
+    cjk: Times New Roman,SimSun
     formula: Times New Roman
 ```
 
 - Presence of `meta.font` enables force mode automatically.
 - `primary` applies to Latin text, `cjk` applies to CJK text, and `formula` applies to formula surfaces.
+- Comma-separated fallback stacks are supported; `Times New Roman,SimSun` renders Latin glyphs in Times New Roman and CJK glyphs in SimSun inside one label.
 - When present, `meta.font` overrides lower-priority font-family settings on covered text surfaces.
-- When absent, generic diagrams default to `Times New Roman`; academic-paper diagrams keep `Times New Roman` for Latin/formula text and use `Simsun` for CJK text.
+- When absent, every profile uses `Times New Roman` for Latin/formula text and the `Times New Roman,SimSun` stack for CJK-bearing text; the academic themes carry the same stack in `typography.fontFamily.cjk`.
+- Font sizes follow the converter ladder when `style.fontSize` is absent: module title 22, node 20, edge label 18, text 16, floor 12. Explicit-bounds boxes shrink each class uniformly so labels stay inside their boxes; `meta.print` (`cn-thesis` 440pt/9pt, `ieee-single` 252pt/8pt, `ieee-double` 516pt/8pt, or custom `widthPt`/`minPt`) adds the print-readability warning.
 
 ### Profile Options
 
@@ -166,11 +186,16 @@ Use `meta.figureType` whenever `meta.profile = academic-paper`.
 
 ### Layout Options
 
-| Layout         | Description           | Best For             |
-| -------------- | --------------------- | -------------------- |
-| `horizontal`   | Left-to-right flow    | Process flows        |
-| `vertical`     | Top-to-bottom flow    | Hierarchy            |
-| `hierarchical` | Auto-grid (4 columns) | Complex dependencies |
+| Layout         | Description                                                                                                           | Best For                |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `horizontal`   | Left-to-right flow                                                                                                    | Process flows           |
+| `vertical`     | Top-to-bottom flow                                                                                                    | Hierarchy               |
+| `hierarchical` | Edge-aware layered auto-layout (vendored elkjs) via the CLI when no node has explicit geometry; legacy grid otherwise | Workflows, dependencies |
+| `star`         | Hub-and-spoke ring around a central device                                                                            | Small hub topologies    |
+| `mesh`         | Ring placement with mid waypoints                                                                                     | Full-mesh links         |
+| `tiered`       | North-South network rows from `network.tier`, `network.role`, or node type (external on top, endpoints at the bottom) | Network topologies      |
+
+`hierarchical` auto-layout fills node bounds and orthogonal edge waypoints; it degrades to the legacy grid with a warning if the vendored engine is unavailable. Any explicit `bounds`/`position` in the spec disables the auto pass (the author owns the geometry).
 
 ---
 
@@ -259,6 +284,10 @@ nodes:
 
 When both fields are present, `bounds` is the fidelity-preserving geometry and should be treated as authoritative.
 
+### Local Image Assets
+
+Register PNG/JPEG files under top-level `assets` and reference them with `node.image`. Do not set `icon` and `image` on the same node. Paths are relative to the asset root (`cwd` or `--asset-root`). SVG files and multi-page bundles with `assets` are hard errors. Recipe and size guardrails: `docs/local-image-assets.md`.
+
 ### Size Presets
 
 | Size     | Dimensions   |
@@ -306,19 +335,20 @@ edges:
 
 ### Connector Types
 
-| Type            | Line        | Arrow        | Usage         |
-| --------------- | ----------- | ------------ | ------------- |
-| `primary`       | Solid 2px   | Filled block | Main flow     |
-| `data`          | Dashed 2px  | Filled block | Data/async    |
-| `optional`      | Dotted 1px  | Open block   | Weak relation |
-| `dependency`    | Solid 1px   | Diamond      | Dependencies  |
-| `bidirectional` | Solid 1.5px | None         | Two-way       |
+| Type            | Line        | Arrow    | Usage         |
+| --------------- | ----------- | -------- | ------------- |
+| `primary`       | Solid 2px   | Open (V) | Main flow     |
+| `data`          | Dashed 2px  | Open (V) | Data/async    |
+| `optional`      | Dotted 1px  | Open (V) | Weak relation |
+| `dependency`    | Solid 1px   | Diamond  | Dependencies  |
+| `bidirectional` | Solid 1.5px | None     | Two-way       |
 
 ### Input Adapter Notes
 
-- Mermaid and CSV are supported as CLI input formats.
+- Mermaid, CSV, Terraform, Kubernetes, Compose, SQL DDL, OpenAPI, GitHub Actions, and GitLab CI are supported as CLI input formats.
 - They are normalized into this YAML structure before rendering.
 - YAML remains the canonical intermediate representation.
+- Importers that need stable external identity or declared/live comparison first use the versioned [Canonical Graph Projection](../canonical-graph-projection.md), then project into this YAML structure.
 
 ### Edge Label Placement
 
@@ -443,6 +473,17 @@ style:
   fontColor: $text # Theme's text color
 ```
 
+When `meta.palette` is present, use 1-based palette tokens for explicit category colors:
+
+```yaml
+style:
+  fillColor: $palette2-fill
+  strokeColor: $palette2-stroke
+  fontColor: $palette2-text
+```
+
+`$paletteN` resolves entry N's base color; `$paletteN-fill`, `$paletteN-stroke`, and `$paletteN-text` resolve the materialized entry fields. The token is invalid without `meta.palette`, and an out-of-range entry produces a warning plus theme-primary fallback.
+
 ### Replication Metadata
 
 Use `meta.replication` to capture source-palette intent without turning the whole file into raw pixel data:
@@ -473,6 +514,7 @@ Recommended usage:
 - Write explicit `style.fillColor`, `style.strokeColor`, and `style.fontColor` on nodes/edges/modules when color extraction is high-confidence.
 - Keep low-confidence or non-essential elements on theme tokens so theme changes and accessibility refinements still work.
 - Use `theme-first` only when the user explicitly wants palette normalization.
+- `meta.replication.palette` records colors extracted from the source image; `meta.palette` selects a reusable rendering palette. Replication preserves the extracted source colors unless normalization was explicitly requested.
 - Rebuild the main diagram with native draw.io cells; do not use a full-page embedded reference image as the final result.
 
 ---
@@ -648,6 +690,7 @@ Validation checks:
 
 - Required fields present
 - Valid theme reference
+- Valid palette reference and palette-token range
 - Valid academic `figureType` when provided
 - Unique node/module IDs
 - Edge references exist

@@ -92,6 +92,18 @@ Use this pass after the section's evidence, citations, and structure are stable.
 
 For English journal-style polishing, prefer direct sentences, concrete subjects, and defensible verbs. For Chinese graduation-thesis polishing, keep the same logic but do not force British English or Nature house style unless the user explicitly requests an English manuscript.
 
+## Chinese Academic Revision Pass
+
+For a Chinese thesis style revision, read `chinese-academic-revision.md` and use it after the paragraph's claim, evidence, and section role are stable:
+
+1. Identify a specific clarity, repetition, vagueness, or voice issue in the source passage; do not label prose as “AI-like” from a single phrase.
+2. Select light, medium, or deep revision intensity and retain the author's intended argument.
+3. Revise using only supported details. Keep true comparisons parallel, but remove mechanical symmetry that obscures differences.
+4. Compare the result against the original for claim scope, modality, numbers, terminology, citations, equations, and limitations.
+5. Return the clean revision, a concise original/revised comparison, and any author or evidence questions.
+
+This pass improves academic naturalness and readability; it does not estimate AI authorship, target detection systems, or guarantee detector outcomes. Use `research-thesis-integrity-review` for substantial chapter or thesis restructuring, `nature-reviewer` for milestone reviewer perspectives, and `research-final-audit` to verify evidence and claim consistency before release.
+
 ## Output Template
 
 ```text

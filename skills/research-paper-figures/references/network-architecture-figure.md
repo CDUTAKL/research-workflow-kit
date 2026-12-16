@@ -13,7 +13,7 @@ Use a structure specification instead of improvising the figure each time.
 ```text
 architecture source or model.py
 -> .network.json structure spec
--> Image Gen reference when visual style exploration is useful
+ -> Image Gen visual baseline when no reliable source image exists; otherwise supplied reference image
 -> draw.io formal redraw by default
 -> SVG/PDF/PNG and optional PPTX
 -> QA report

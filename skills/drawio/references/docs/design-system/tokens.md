@@ -83,19 +83,24 @@ Based on an **8px grid system** for consistent alignment.
 | Token       | Stack                                | Usage               |
 | ----------- | ------------------------------------ | ------------------- |
 | `primary`   | Inter, Roboto, system-ui, sans-serif | Node labels, titles |
+| `cjk`       | Times New Roman, SimSun              | CJK-bearing labels  |
 | `monospace` | JetBrains Mono, Fira Code, Consolas  | Code, technical IDs |
 | `formula`   | Latin Modern, STIX Two Math, serif   | LaTeX formulas      |
 
+The `cjk` stack is a per-glyph fallback list: Latin glyphs and digits resolve from Times New Roman, CJK glyphs fall through to SimSun — the standard thesis convention inside one label. When a theme defines no `cjk` stack, the built-in policy applies `Times New Roman,SimSun` to every CJK-bearing surface in all profiles.
+
 ### Font Sizes
 
-| Token | Size | Usage                  |
-| ----- | ---- | ---------------------- |
-| `xs`  | 10px | Tiny annotations       |
-| `sm`  | 11px | Edge labels            |
-| `md`  | 13px | **Default node label** |
-| `lg`  | 14px | Emphasized labels      |
-| `xl`  | 16px | Titles, headings       |
-| `2xl` | 20px | Diagram title          |
+| Token | Size | Usage                              |
+| ----- | ---- | ---------------------------------- |
+| `xs`  | 12px | Absolute floor (`FONT_SIZE_FLOOR`) |
+| `sm`  | 14px | Dense replicate labels             |
+| `md`  | 16px | Captions, legends, text nodes      |
+| `lg`  | 18px | Edge labels                        |
+| `xl`  | 20px | **Default node label**             |
+| `2xl` | 22px | Module titles (bold)               |
+
+These map to the converter font ladder (`FONT_LADDER`: module title 22 / node 20 / edge label 18 / text 16, floor 12). Labels without explicit `style.fontSize` get the ladder automatically and their boxes grow to fit; explicit-bounds boxes (replicate flow) shrink each class uniformly, never below the floor.
 
 ### Font Weights
 
@@ -131,6 +136,8 @@ Standard node dimensions (width × height):
 | `large`  | 160 × 80 px  | Emphasized nodes     |
 | `xl`     | 200 × 100 px | Major components     |
 
+Presets are minimums, not fixed sizes: once a node carries a plain-text label, the box grows (grid-snapped to 8px) so the label fits its font size — labels must never paint outside the shape. Icon-labeled nodes (label renders below the shape), size-coded shapes (operators, tensors, formulas), and math-bearing labels keep the raw preset.
+
 ---
 
 ## Text & Label Styling
@@ -143,10 +150,21 @@ Text and labels use `fillColor=none` and `labelBackgroundColor=none`.
 
 A white fill or white label background paints an opaque rectangle around the text. On a colored or busy figure that box occludes connectors and neighbors, fights the palette, and makes the diagram look pasted together — readers want the text, not its container. draw.io's default `labelBackgroundColor` is already `none`; the failure mode is _adding_ a white one for perceived legibility.
 
-If text genuinely needs separation from a noisy background, treat it as a deliberate exception and note why:
+For plain `type: text` nodes this is enforced, not advisory: the converter always emits `fillColor=none;strokeColor=none;labelBackgroundColor=none`, ignores explicit fills on text nodes, and `validateTextNodeStyles` warns about the override. Replication color extraction must never assign the canvas/background color to a text box fill.
+
+If text genuinely needs separation from a noisy background, use a node type that owns a surface:
 
 - First try cheaper fixes: a darker/bolder `fontColor`, a thin text stroke, or moving the label into whitespace.
-- Only if those are insufficient, use a restrained tint or a semi-transparent backing (for example `fillColor=#F8FAFC;opacity=70` or a themed light surface) — never a hard `#FFFFFF` block.
+- Then use a `formula` node (white surface with border, by design) or an ordinary shape node with a restrained tint or semi-transparent backing (for example `fillColor=#F8FAFC;opacity=70`) — never a hard `#FFFFFF` block behind plain text.
+
+### Vertical CJK labels (one character per line)
+
+Vertical Chinese/Japanese/Korean labels beside vertical arrows are written one character per line with explicit newlines, e.g. `label: "可\n视\n化\n数\n据"`.
+
+- The converter turns label newlines into `<br>` so they survive XML attribute-value normalization (a literal `\n` in an attribute is folded into a space when the file is reopened, which is where random re-wrapping like `能耗指 标计算` comes from).
+- Do **not** use `horizontal=0` for CJK vertical text — it rotates the glyphs 90° instead of stacking them.
+- Size the box to one glyph column: `width ≈ fontSize + 12–16`, `height ≈ chars × fontSize × 1.4 + padding`; the 48px minimum-width floor does not apply to these narrow columns.
+- Never rely on a narrow box plus `whiteSpace=wrap` to fake vertical text — wrap points drift and clip.
 
 ### Size to content, not to the container
 

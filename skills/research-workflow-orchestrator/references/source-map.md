@@ -18,7 +18,7 @@ This skill coordinates installed local skills and selected MIT-licensed source m
 - Superpowers plugin skills
 - Spreadsheets plugin
 - Presentations plugin
-- draw.io for default Mac structured diagram redraws; Windows Visio as an optional `.vsdx` replication route; Figma, BioRender, Presentations, and optional Canva when visual polish or slide packaging is useful and available
+- Presentations + `@oai/artifact-tool` for default Mac structured diagram authoring; Graphviz/SVG for complex relation layers; Windows Visio or draw.io only as documented fallback routes; Figma, BioRender, and optional Canva for visual refinement or slide packaging when useful and available
 
 ## External Source Inspiration
 

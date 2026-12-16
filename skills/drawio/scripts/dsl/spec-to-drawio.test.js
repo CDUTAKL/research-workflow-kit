@@ -23,8 +23,17 @@ import {
   validateXml,
   validateSpec,
   validateColorScheme,
-  validateLayoutConsistency
+  validateLayoutConsistency,
+  validateShapeReferences,
+  validateAcademicProfile,
+  validateSchemaDrift,
+  computeLayoutQualityMetrics,
+  SHAPE_STYLES
 } from './spec-to-drawio.js'
+import { resolveImageIconStyle } from './icon-resolver.js'
+import { resolveShapeNameKind } from './shape-catalog.js'
+import { drawioToSpec } from './drawio-to-spec.js'
+import { createDrawioFileContent } from '../runtime/artifacts.js'
 
 // ============================================================================
 // Semantic Type Detection Tests
@@ -266,9 +275,11 @@ describe('generateNodeStyle', () => {
     assert.ok(style.includes('fillColor=#FF0000'), 'should contain custom fillColor')
   })
 
-  it('defaults generic diagrams to Times New Roman when no explicit font is provided', () => {
+  it('uses theme typography for generic diagrams and Times New Roman when the theme has none', () => {
     const style = generateNodeStyle({ id: 'n4', label: 'API Gateway', type: 'service' }, theme)
-    assert.ok(style.includes('fontFamily=Times New Roman'), 'generic diagrams should default to Times New Roman')
+    assert.ok(style.includes('fontFamily=Inter, sans-serif'), 'themed diagrams should use theme typography')
+    const bare = generateNodeStyle({ id: 'n4b', label: 'API Gateway', type: 'service' }, { node: {} })
+    assert.ok(bare.includes('fontFamily=Times New Roman'), 'themes without typography fall back to Times New Roman')
   })
 
   it('keeps text nodes transparent with no label background', () => {
@@ -282,14 +293,14 @@ describe('generateNodeStyle', () => {
 describe('generateConnectorStyle', () => {
   const theme = {
     connector: {
-      primary: { strokeColor: '#1E293B', strokeWidth: 2, dashed: false, endArrow: 'block', endFill: true },
+      primary: { strokeColor: '#1E293B', strokeWidth: 2, dashed: false, endArrow: 'open', endFill: false },
       data: {
         strokeColor: '#1E293B',
         strokeWidth: 2,
         dashed: true,
         dashPattern: '6 4',
-        endArrow: 'block',
-        endFill: true
+        endArrow: 'open',
+        endFill: false
       },
       optional: {
         strokeColor: '#64748B',
@@ -305,7 +316,7 @@ describe('generateConnectorStyle', () => {
   it('should generate primary connector style', () => {
     const style = generateConnectorStyle({ from: 'a', to: 'b', type: 'primary' }, theme)
     assert.ok(style.includes('strokeWidth=2'), 'should contain strokeWidth=2')
-    assert.ok(style.includes('endArrow=block'), 'should contain endArrow=block')
+    assert.ok(style.includes('endArrow=open'), 'should contain endArrow=open')
     assert.ok(!style.includes('dashed=1'), 'should not contain dashed=1')
   })
 
@@ -577,7 +588,7 @@ describe('checkComplexity', () => {
     }
     const warnings = checkComplexity(spec)
     assert.ok(
-      warnings.some((w) => w.level === 'info' && w.message.includes('long')),
+      warnings.some((w) => w.level === 'info' && w.message.includes('abbreviation') && w.message.includes('"n1"')),
       'should have info about long labels'
     )
   })
@@ -714,8 +725,9 @@ describe('specToDrawioXml', () => {
 
   it('should resolve documented icon aliases', () => {
     assert.strictEqual(resolveIconShape('aws.alb'), 'mxgraph.aws4.application_load_balancer')
-    assert.strictEqual(resolveIconShape('aws.ec2'), 'mxgraph.aws4.ec2_instance')
-    assert.strictEqual(resolveIconShape('cisco.ap'), 'mxgraph.cisco.wireless.access_point')
+    assert.strictEqual(resolveIconShape('aws.ec2'), 'mxgraph.aws4.ec2')
+    assert.strictEqual(resolveIconShape('aws.ec2_instance'), 'mxgraph.aws4.ec2')
+    assert.strictEqual(resolveIconShape('cisco.ap'), 'mxgraph.cisco.misc.access_point')
   })
 
   it('should derive node icons from network vendor/device metadata', () => {
@@ -725,7 +737,7 @@ describe('specToDrawioXml', () => {
     )
     assert.strictEqual(
       deriveNodeIcon({ network: { vendor: 'cisco', device: 'firewall' } }),
-      'mxgraph.cisco.firewalls.firewall'
+      'mxgraph.cisco.security.firewall'
     )
   })
 
@@ -745,7 +757,7 @@ describe('specToDrawioXml', () => {
       },
       theme
     )
-    assert.ok(style.includes('shape=mxgraph.cisco.firewalls.firewall'), 'should use vendor-derived stencil shape')
+    assert.ok(style.includes('shape=mxgraph.cisco.security.firewall'), 'should use vendor-derived stencil shape')
   })
 
   it('default behavior: 25 nodes returns a string (no error)', () => {
@@ -1095,7 +1107,7 @@ describe('Phase 2.2: manual node positioning', () => {
 
     assert.ok(positions.has('n1'), 'should have position for n1')
     const pos = positions.get('n1')
-    assert.strictEqual(pos.x, 40, 'x should be snapped to 40 (center - width/2)')
+    assert.strictEqual(pos.x, 24, 'x should be snapped to 24 (center - grown width/2)')
     assert.strictEqual(pos.y, 168, 'y should be snapped to 168 (center - height/2 snapped)')
   })
 
@@ -1234,7 +1246,7 @@ describe('Phase 2.3b: text fidelity', () => {
 
     const xml = specToDrawioXml(spec)
     assert.ok(
-      xml.includes('shape=text') || xml.includes('rounded=1'),
+      xml.includes('shape=text') || /rounded=[01]/.test(xml),
       'formula nodes should remain dedicated annotation nodes'
     )
     assert.ok(xml.includes('fontFamily=Times New Roman, serif'), 'formula nodes should preserve serif typography')
@@ -1261,9 +1273,16 @@ describe('Phase 2.3b: text fidelity', () => {
 
     const xml = specToDrawioXml(spec)
     assert.ok(xml.includes('<mxPoint x="0" y="-18" as="offset"/>'), 'edge labels should preserve the explicit offset')
-    assert.match(xml, /<mxCell id="\d+" value="" style="[^"]*" edge="1"/, 'parent edge cell should not store duplicate label text')
+    assert.match(
+      xml,
+      /<mxCell id="\d+" value="" style="[^"]*" edge="1"/,
+      'parent edge cell should not store duplicate label text'
+    )
     assert.equal((xml.match(/value="s\(t\)"/g) || []).length, 1, 'edge label text should be stored once')
-    assert.ok(xml.includes('fontFamily=Times New Roman'), 'edge labels should emit a default font family')
+    assert.ok(
+      xml.includes('fontFamily=Inter, Roboto, system-ui, -apple-system, sans-serif'),
+      'edge labels should emit the theme typography font family'
+    )
   })
 
   it('should force all covered text surfaces from meta.font and override node-level fontFamily', () => {
@@ -1299,7 +1318,7 @@ describe('Phase 2.3b: text fidelity', () => {
     assert.ok(xml.includes('fontFamily=Cambria Math'), 'formula surfaces should use meta.font.formula')
   })
 
-  it('should use Simsun fallback only for academic-paper Chinese text when meta.font is absent', () => {
+  it('should fall back to a Times New Roman + SimSun stack for Chinese text when meta.font is absent', () => {
     const spec = {
       meta: {
         theme: 'academic',
@@ -1316,8 +1335,24 @@ describe('Phase 2.3b: text fidelity', () => {
     }
 
     const xml = specToDrawioXml(spec)
-    assert.ok(xml.includes('fontFamily=Simsun'), 'academic Chinese surfaces should fall back to Simsun')
-    assert.ok(xml.includes('fontFamily=Times New Roman'), 'non-CJK academic surfaces should still use Times New Roman')
+    assert.ok(
+      xml.includes('fontFamily=Times New Roman, SimSun'),
+      'academic Chinese surfaces should use the theme Times New Roman + SimSun stack'
+    )
+    assert.ok(
+      xml.includes('fontFamily=Times New Roman, Georgia, serif'),
+      'non-CJK academic surfaces should keep the theme serif stack'
+    )
+
+    const generalXml = specToDrawioXml({
+      meta: { theme: 'tech-blue' },
+      nodes: [{ id: 'n1', label: '中文标签' }],
+      edges: []
+    })
+    assert.ok(
+      generalXml.includes('fontFamily=Times New Roman,SimSun'),
+      'general-profile Chinese text should use the built-in Times New Roman,SimSun policy'
+    )
   })
 
   it('should validate meta.font as a complete safe object', () => {
@@ -1397,8 +1432,8 @@ describe('Phase 2.4: resolveIconShape', () => {
     assert.strictEqual(resolveIconShape('azure.vm'), 'mxgraph.azure.vm')
   })
 
-  it('should resolve k8s.pod to mxgraph.kubernetes.pod', () => {
-    assert.strictEqual(resolveIconShape('k8s.pod'), 'mxgraph.kubernetes.pod')
+  it('should resolve k8s.pod to the kubernetes icon2 parameter family', () => {
+    assert.strictEqual(resolveIconShape('k8s.pod'), 'mxgraph.kubernetes.icon2:prIcon=pod')
   })
 
   it('should pass through mxgraph. prefix directly', () => {
@@ -1408,6 +1443,51 @@ describe('Phase 2.4: resolveIconShape', () => {
   it('should return null for null/undefined', () => {
     assert.strictEqual(resolveIconShape(null), null)
     assert.strictEqual(resolveIconShape(undefined), null)
+  })
+
+  it('should resolve supported image icons to self-contained data URI styles', () => {
+    assert.strictEqual(resolveIconShape('brand.openai'), null)
+    const supported = [
+      'brand.openai',
+      'brand.redis',
+      'openai',
+      'redis',
+      'lobe.openai',
+      'lobe.claude',
+      'lobe.gemini',
+      'lobe.chatgpt',
+      'lobe.open-ai',
+      'ai.anthropic',
+      'lucide.alarm-clock',
+      'lucide.bot',
+      'lucide.brain-circuit',
+      'lucide.cloud',
+      'lucide.cpu',
+      'lucide.database',
+      'lucide.database-zap',
+      'lucide.file-text',
+      'lucide.layers',
+      'lucide.network',
+      'lucide.search',
+      'lucide.server',
+      'lucide.server-cog',
+      'lucide.shield',
+      'lucide.ai',
+      'lucide.cache',
+      'lucide.workflow'
+    ]
+    for (const icon of supported) {
+      const style = resolveImageIconStyle(icon)
+      assert.match(style, /^shape=image;.*image=data:image\/svg\+xml,/, `${icon} should be embedded`)
+      assert.doesNotMatch(style, /https?:\/\//, `${icon} should not require network access`)
+    }
+  })
+
+  it('should reject unsupported image icon names', () => {
+    assert.strictEqual(resolveImageIconStyle('lobe.definitely-not-a-catalog-brand'), null)
+    assert.strictEqual(resolveImageIconStyle('lobe.definitely-not-real'), null)
+    assert.strictEqual(resolveImageIconStyle('brand.not-real'), null)
+    assert.strictEqual(resolveImageIconStyle('lucide.not-a-real-icon'), null)
   })
 
   it('should treat unknown prefix as direct shape reference', () => {
@@ -1431,9 +1511,12 @@ describe('Phase 2.4: generateNodeStyle with icon', () => {
     }
   }
 
-  it('node with icon aws.lambda should have shape=mxgraph.aws4.lambda in style', () => {
+  it('node with icon aws.lambda should emit the aws4 resourceIcon compound style', () => {
     const style = generateNodeStyle({ id: 'n1', label: 'Lambda', icon: 'aws.lambda' }, theme)
-    assert.ok(style.includes('shape=mxgraph.aws4.lambda'), 'should contain shape=mxgraph.aws4.lambda')
+    assert.ok(
+      style.includes('shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda'),
+      'resource-only aws4 icons must use shape=resourceIcon;resIcon=<name>'
+    )
     assert.ok(style.includes('verticalLabelPosition=bottom'), 'should contain verticalLabelPosition=bottom')
     assert.ok(style.includes('labelBackgroundColor=none'), 'should contain labelBackgroundColor=none')
   })
@@ -1441,6 +1524,46 @@ describe('Phase 2.4: generateNodeStyle with icon', () => {
   it('node with icon gcp.functions should have shape=mxgraph.gcp2.functions in style', () => {
     const style = generateNodeStyle({ id: 'n1', label: 'Functions', icon: 'gcp.functions' }, theme)
     assert.ok(style.includes('shape=mxgraph.gcp2.functions'), 'should contain shape=mxgraph.gcp2.functions')
+  })
+
+  it('node with icon k8s.pod should emit the kubernetes icon2 compound style', () => {
+    const style = generateNodeStyle({ id: 'pod', label: 'Pod', icon: 'k8s.pod' }, theme)
+    assert.match(style, /shape=mxgraph\.kubernetes\.icon2;prIcon=pod;aspect=fixed/)
+  })
+
+  it('imports kubernetes icon2 compound styles back to k8s.<prIcon> syntax', () => {
+    const xml = specToDrawioXml(
+      { meta: { title: 'K8s' }, nodes: [{ id: 'pod1', label: 'Pod', icon: 'k8s.pod' }], edges: [] },
+      { silent: true }
+    )
+    const roundTripped = drawioToSpec(createDrawioFileContent(xml))
+    assert.equal(roundTripped.nodes.find((node) => node.label === 'Pod')?.icon, 'k8s.pod')
+  })
+
+  it('node with icon brand.openai should emit a Lobe Icons image style', () => {
+    const style = generateNodeStyle({ id: 'n1', label: 'OpenAI', icon: 'brand.openai' }, theme)
+    assert.ok(style.includes('shape=image'), 'should render brand icons as draw.io image cells')
+    assert.ok(style.includes('image=data:image/svg+xml,'), 'OpenAI should resolve through embedded normalized Lobe SVG')
+    assert.ok(style.includes('verticalLabelPosition=bottom'), 'should label image icons below the icon')
+  })
+
+  it('node with icon lobe.gemini should emit a Lobe Icons image style', () => {
+    const style = generateNodeStyle({ id: 'n1', label: 'Gemini', icon: 'lobe.gemini' }, theme)
+    assert.ok(style.includes('shape=image'), 'should render lobe icons as draw.io image cells')
+    assert.ok(style.includes('image=data:image/svg+xml,'))
+  })
+
+  it('node with icon lucide.database-zap should emit an embedded image style', () => {
+    const style = generateNodeStyle({ id: 'n1', label: 'Cache', icon: 'lucide.database-zap' }, theme)
+    assert.ok(style.includes('shape=image'), 'should render lucide icons as draw.io image cells')
+    assert.ok(style.includes('image=data:image/svg+xml,'), 'lucide icon should be self-contained SVG data')
+  })
+
+  it('node with icon lucide.server-cog should resolve from the bundled icon set', () => {
+    const style = generateNodeStyle({ id: 'n1', label: 'Server Ops', icon: 'lucide.server-cog' }, theme)
+    assert.ok(style.includes('shape=image'), 'should render bundled Lucide icons as draw.io image cells')
+    assert.ok(style.includes('image=data:image/svg+xml,'), 'should embed the bundled SVG content')
+    assert.ok(style.includes('%231E293B'), 'should use the normalized draw.io icon color')
   })
 
   it('node without icon should NOT contain shape=mxgraph', () => {
@@ -1699,10 +1822,10 @@ describe('specToDrawioXml additional integration tests', () => {
   })
 
   it('each of the 5 connector types produces the correct endArrow in XML', () => {
-    // tech-blue theme defaults: primary=block, data=block, optional=open, dependency=diamond, bidirectional=none
+    // tech-blue theme defaults: primary=open, data=open, optional=open, dependency=diamond, bidirectional=none
     const edgeTypes = [
-      { type: 'primary', expectedArrow: 'endArrow=block' },
-      { type: 'data', expectedArrow: 'endArrow=block' },
+      { type: 'primary', expectedArrow: 'endArrow=open' },
+      { type: 'data', expectedArrow: 'endArrow=open' },
       { type: 'optional', expectedArrow: 'endArrow=open' },
       { type: 'dependency', expectedArrow: 'endArrow=diamond' },
       { type: 'bidirectional', expectedArrow: 'endArrow=none' }
@@ -2052,6 +2175,848 @@ describe('specToDrawioXml validation integration', () => {
     assert.doesNotThrow(
       () => specToDrawioXml(spec, { silent: true }),
       'non-strict mode should not throw on invalid color'
+    )
+  })
+})
+
+// ============================================================================
+// Theme Style Fidelity Tests (rounded corners, typography, shape catalog)
+// ============================================================================
+
+describe('theme style fidelity', () => {
+  const academic = loadTheme('academic')
+  const techBlue = loadTheme('tech-blue')
+
+  it('academic theme renders service nodes with square corners', () => {
+    const style = generateNodeStyle({ id: 's1', label: 'Encoder', type: 'service' }, academic)
+    assert.ok(style.includes('rounded=0'), 'academic service nodes should be square')
+    assert.ok(!style.includes('arcSize='), 'square corners should not carry an arcSize')
+  })
+
+  it('academic theme renders modules with square corners', () => {
+    const style = generateModuleStyle({ id: 'm1', label: 'Encoder Stack' }, academic)
+    assert.ok(style.includes('rounded=0'), 'academic modules should be square (module.rounded: 0)')
+    assert.ok(!style.includes('arcSize='), 'square modules should not carry an arcSize')
+  })
+
+  it('terminal stadium shapes keep their semantic rounding under square themes', () => {
+    const style = generateNodeStyle({ id: 't1', label: 'Start', type: 'terminal' }, academic)
+    assert.ok(style.includes('arcSize=50'), 'stadium rounding is shape semantics, not decoration')
+  })
+
+  it('tech-blue theme rounded token overrides SHAPE_STYLES arcSize', () => {
+    const style = generateNodeStyle({ id: 's2', label: 'API Gateway', type: 'service' }, techBlue)
+    assert.ok(style.includes('rounded=1'), 'tech-blue keeps rounded corners')
+    assert.ok(style.includes('arcSize=8'), 'tech-blue node.default.rounded=8 should win over the hardcoded 20')
+  })
+
+  it('theme typography supplies node fonts with meta.font staying strongest', () => {
+    const themed = generateNodeStyle({ id: 'f1', label: 'API Gateway', type: 'service' }, techBlue)
+    assert.ok(themed.includes('fontFamily=Inter, Roboto, system-ui, -apple-system, sans-serif'))
+
+    const formula = generateNodeStyle({ id: 'f2', label: '$$y=mx+b$$', type: 'formula' }, academic)
+    assert.ok(
+      formula.includes('fontFamily=Latin Modern, STIX Two Math, Times New Roman, serif'),
+      'academic formula nodes should use the theme formula stack'
+    )
+
+    const xml = specToDrawioXml(
+      {
+        meta: { theme: 'tech-blue', font: { primary: 'Georgia', cjk: 'SimHei', formula: 'STIX Two Math' } },
+        nodes: [{ id: 'n1', label: 'Gateway' }],
+        edges: [],
+        modules: []
+      },
+      { silent: true }
+    )
+    assert.ok(xml.includes('fontFamily=Georgia'), 'meta.font must override theme typography')
+    assert.ok(!xml.includes('fontFamily=Inter'), 'meta.font leaves no theme font on covered surfaces')
+  })
+
+  it('maps aws subnet devices to the swimlane group instead of an RDS icon', () => {
+    assert.strictEqual(deriveNodeIcon({ network: { vendor: 'aws', device: 'subnet' } }), null)
+    const style = generateNodeStyle(
+      { id: 'sn1', label: 'Public Subnet', network: { vendor: 'aws', device: 'subnet' } },
+      techBlue
+    )
+    assert.ok(style.includes('swimlane'), 'subnet nodes should render as swimlane group boxes')
+    assert.ok(!style.includes('rds_instance'), 'subnet must not map to the RDS icon')
+  })
+
+  it('emits aws4 resource icons through the compound resourceIcon style', () => {
+    const style = generateNodeStyle(
+      { id: 'ec1', label: 'App Server', network: { vendor: 'aws', device: 'ec2' } },
+      techBlue
+    )
+    assert.ok(
+      style.includes('shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;aspect=fixed'),
+      'aws4 resource-only icons need shape=resourceIcon;resIcon=<name>'
+    )
+  })
+
+  it('keeps every SHAPE_STYLES stencil reference inside the shape catalog', () => {
+    for (const [type, style] of Object.entries(SHAPE_STYLES)) {
+      const match = /(?:^|;)shape=([^;]+)/.exec(style)
+      if (!match) continue
+      const kind = resolveShapeNameKind(match[1])
+      assert.ok(
+        kind === 'stencil' || kind === 'builtin' || kind === 'unchecked',
+        `SHAPE_STYLES.${type} emits unknown shape "${match[1]}" (${kind})`
+      )
+    }
+  })
+
+  it('reports errors with search suggestions for unknown covered shape names', () => {
+    const result = validateShapeReferences({
+      nodes: [
+        { id: 'bad', label: 'Broken', icon: 'cisco.wireless.access_point' },
+        { id: 'good', label: 'DB', icon: 'aws.rds' },
+        { id: 'brand', label: 'OpenAI', icon: 'brand.openai' },
+        { id: 'lucide', label: 'Cache', icon: 'lucide.database-zap' },
+        { id: 'badLobe', label: 'Missing Lobe', icon: 'lobe.opnai' },
+        { id: 'badBrand', label: 'Missing Brand', icon: 'brand.not-real' },
+        { id: 'badLucide', label: 'Missing Lucide', icon: 'lucide.not-a-real-icon' }
+      ]
+    })
+    assert.equal(result.errors.length, 1, 'covered stencil names should be errors')
+    assert.equal(result.warnings.length, 3, 'uncovered image names should remain warnings')
+    assert.match(result.errors[0], /unknown shape "mxgraph\.cisco\.wireless\.access_point"/)
+    assert.match(result.errors[0], /Did you mean:/)
+    assert.match(result.warnings[0], /unknown AI icon "lobe\.opnai"/)
+    assert.match(result.warnings[0], /icon: lobe\.openai/)
+    assert.match(result.warnings[1], /unknown shape "brand\.not-real"/)
+    assert.match(result.warnings[2], /unknown shape "lucide\.not-a-real-icon"/)
+  })
+
+  it('rejects unknown covered stencil names by default and allows an explicit downgrade', () => {
+    const spec = {
+      nodes: [
+        { id: 'badAws', label: 'Bad AWS', icon: 'aws.s3_bucket_magic' },
+        { id: 'badK8s', label: 'Bad Kubernetes', icon: 'k8s.podd' }
+      ]
+    }
+    assert.throws(
+      () => specToDrawioXml(spec, { silent: true }),
+      (error) => error.validationErrors?.length === 2 && /k8s\.pod/.test(error.message)
+    )
+    const result = specToDrawioXml(spec, { silent: true, returnWarnings: true, allowUnknownShapes: true })
+    assert.equal(typeof result.xml, 'string')
+    assert.equal(result.warnings.filter((warning) => warning.level === 'warning').length, 2)
+  })
+
+  it('validates and renders canonical SysML and BPMN stencil icons through the existing pipeline', () => {
+    const spec = {
+      nodes: [
+        { id: 'port', label: 'Flow Port', icon: 'mxgraph.sysml.port' },
+        { id: 'task', label: 'Review', icon: 'mxgraph.bpmn.task2' }
+      ],
+      edges: [{ from: 'port', to: 'task' }],
+      modules: []
+    }
+
+    assert.doesNotThrow(() => validateSpec(spec))
+    assert.deepEqual(validateShapeReferences(spec), { errors: [], warnings: [] })
+    const xml = specToDrawioXml(spec, { silent: true })
+    assert.match(xml, /shape=mxgraph\.sysml\.port/)
+    assert.match(xml, /shape=mxgraph\.bpmn\.task2/)
+  })
+})
+
+describe('academic consistency', () => {
+  const academicMeta = {
+    profile: 'academic-paper',
+    theme: 'academic',
+    figureType: 'architecture',
+    title: 'Figure',
+    description: 'Test figure'
+  }
+
+  it('exempts explicit text nodes from the verbose-label warning', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      nodes: [
+        {
+          id: 'legend',
+          type: 'text',
+          label: 'Solid: data flow / Dashed: gradients / Dotted: control / Bold: main path / Thin: aux path'
+        }
+      ],
+      edges: []
+    }
+    const warnings = validateAcademicProfile(spec)
+    assert.ok(!warnings.some((w) => w.includes('concise')), 'text nodes must be exempt from the verbose-label rule')
+  })
+
+  it('measures label verbosity by visible length, not raw TeX source length', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      nodes: [
+        { id: 'math', label: String.raw`$$\mathbf{X} \in \mathbb{R}^{B \times D \times L}$$` },
+        { id: 'plain', label: 'A genuinely verbose plain-text label that keeps going well past forty characters' }
+      ],
+      edges: []
+    }
+    const verbose = validateAcademicProfile(spec).find((w) => w.includes('concise'))
+    assert.ok(verbose, 'plain long label still warns')
+    assert.ok(verbose.includes('"plain"'), 'plain node is named')
+    assert.ok(!verbose.includes('"math"'), 'TeX label with short visible text is not flagged')
+  })
+
+  it('no longer emits the academic density warning (checkComplexity owns density)', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      nodes: Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, label: `N${i}` })),
+      edges: []
+    }
+    assert.ok(!validateAcademicProfile(spec).some((w) => w.includes('dense')))
+  })
+
+  it('warns when a wide canvas drops labels below 8pt at single-column width', () => {
+    const spec = {
+      meta: { ...academicMeta, canvas: '1600x900' },
+      nodes: [{ id: 'a', label: 'A', style: { fontSize: 10 } }],
+      edges: []
+    }
+    const sizeWarning = validateAcademicProfile(spec).find((w) => w.includes('252pt'))
+    assert.ok(sizeWarning, 'expected layout-size warning for 1600px canvas')
+    assert.ok(sizeWarning.includes('1600px'), 'mentions canvas width')
+    assert.ok(sizeWarning.includes('>= 51'), 'prescribes ceil(1600 / 31.5) = 51')
+  })
+
+  it('keeps existing-scale canvases (<= 1500px) silent', () => {
+    const spec = {
+      meta: { ...academicMeta, canvas: '1200x800' },
+      nodes: [{ id: 'a', label: 'A', style: { fontSize: 10 } }],
+      edges: []
+    }
+    assert.ok(!validateAcademicProfile(spec).some((w) => w.includes('252pt')))
+  })
+
+  it('flags unknown meta keys but accepts template metadata', () => {
+    const warnings = validateSchemaDrift({
+      meta: { title: 't', template: 'compact', canvasSize: '1200x800', gridSize: 8 },
+      nodes: [{ id: 'n1', label: 'L' }]
+    })
+    assert.equal(warnings.length, 1)
+    assert.ok(warnings[0].includes('"canvasSize"'))
+    assert.ok(warnings[0].includes('"gridSize"'))
+    assert.ok(!warnings[0].includes('"template"'))
+  })
+
+  it('flags unknown node.style keys such as shape and rounded', () => {
+    const warnings = validateSchemaDrift({
+      meta: { title: 't' },
+      nodes: [{ id: 'n1', label: 'L', style: { shape: 'box', rounded: false, fillColor: '#FFFFFF' } }]
+    })
+    assert.equal(warnings.length, 1)
+    assert.ok(warnings[0].includes('"n1"'))
+    assert.ok(warnings[0].includes('"shape"'))
+    assert.ok(warnings[0].includes('"rounded"'))
+    assert.ok(!warnings[0].includes('"fillColor"'))
+  })
+
+  it('flags unknown module keys such as bounds', () => {
+    const warnings = validateSchemaDrift({
+      meta: { title: 't' },
+      nodes: [{ id: 'n1', label: 'L' }],
+      modules: [{ id: 'm1', label: 'M', bounds: { x: 0, y: 0, width: 100, height: 100 } }]
+    })
+    assert.equal(warnings.length, 1)
+    assert.ok(warnings[0].includes('"m1"'))
+    assert.ok(warnings[0].includes('"bounds"'))
+  })
+
+  it('fails strict conversion when schema drift is present', () => {
+    const spec = {
+      meta: { title: 't', canvasSize: '1200x800' },
+      nodes: [{ id: 'n1', label: 'L' }],
+      edges: []
+    }
+    assert.throws(() => specToDrawioXml(spec, { strict: true, silent: true }), /canvasSize/)
+    assert.doesNotThrow(() => specToDrawioXml(spec, { silent: true }))
+  })
+
+  it('aggregates long-label infos and keeps the 200-char fatal per node', () => {
+    const longLabel = 'This label is definitely longer than fourteen characters'
+    const spec = {
+      nodes: [
+        { id: 'a', label: longLabel },
+        { id: 'b', label: longLabel },
+        { id: 'c', label: longLabel },
+        { id: 'd', label: longLabel },
+        { id: 'e', label: 'x'.repeat(201) }
+      ],
+      edges: []
+    }
+    const warnings = checkComplexity(spec)
+    const infos = warnings.filter((w) => w.level === 'info')
+    assert.equal(infos.length, 1)
+    assert.ok(infos[0].message.includes('4 node label(s)'))
+    assert.ok(infos[0].message.includes('"a", "b", "c" +1 more'))
+    const fatals = warnings.filter((w) => w.level === 'fatal')
+    assert.equal(fatals.length, 1)
+    assert.ok(fatals[0].message.includes('"e"'))
+  })
+})
+
+describe('tiered layout and centered slots', () => {
+  it('places network tiers in North-South rows', () => {
+    const spec = {
+      meta: { layout: 'tiered' },
+      nodes: [
+        { id: 'net', label: 'Internet', network: { role: 'internet' } },
+        { id: 'fw', label: 'Edge FW', network: { role: 'firewall' } },
+        { id: 'core', label: 'Core SW', network: { role: 'core' } },
+        { id: 'dist', label: 'Dist SW', network: { role: 'distribution' } },
+        { id: 'acc1', label: 'Access 1', network: { role: 'access' } },
+        { id: 'acc2', label: 'Access 2', network: { role: 'access' } },
+        { id: 'srv', label: 'App Server', network: { role: 'server' } }
+      ],
+      edges: []
+    }
+    const layout = calculateLayout(spec, loadTheme('tech-blue'))
+    const y = (id) => layout.positions.get(id).y
+    assert.ok(y('net') < y('fw'))
+    assert.ok(y('fw') < y('core'))
+    assert.ok(y('core') < y('dist'))
+    assert.ok(y('dist') < y('acc1'))
+    assert.equal(y('acc1'), y('acc2'))
+    assert.ok(y('acc1') < y('srv'))
+  })
+
+  it('keeps explicitly positioned nodes untouched in tiered layout', () => {
+    const spec = {
+      meta: { layout: 'tiered' },
+      nodes: [
+        {
+          id: 'pinned',
+          label: 'Pinned',
+          bounds: { x: 500, y: 500, width: 100, height: 40 },
+          network: { role: 'core' }
+        },
+        { id: 'auto', label: 'Auto', network: { role: 'access' } }
+      ],
+      edges: []
+    }
+    const layout = calculateLayout(spec, loadTheme('tech-blue'))
+    assert.deepEqual(layout.positions.get('pinned'), { x: 500, y: 500, width: 100, height: 40 })
+  })
+
+  it('validateSpec accepts tiered and still rejects unknown layouts', () => {
+    assert.doesNotThrow(() =>
+      validateSpec({ meta: { layout: 'tiered' }, nodes: [{ id: 'a', label: 'A' }], edges: [], modules: [] })
+    )
+    assert.throws(() =>
+      validateSpec({ meta: { layout: 'diagonal' }, nodes: [{ id: 'a', label: 'A' }], edges: [], modules: [] })
+    )
+  })
+
+  it('centers the connection point when a face has a single edge', () => {
+    const spec = {
+      meta: { layout: 'horizontal' },
+      modules: [{ id: 'm1', label: 'M1' }],
+      nodes: [
+        { id: 'a', label: 'A', module: 'm1' },
+        { id: 'b', label: 'B' }
+      ],
+      edges: [{ from: 'a', to: 'b' }]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    assert.ok(xml.includes('exitY=0.5'), 'single-edge source face centers at 0.5')
+    assert.ok(xml.includes('entryY=0.5'), 'single-edge target face centers at 0.5')
+    assert.ok(!xml.includes('exitY=0.25'))
+  })
+
+  it('distributes multiple edges on a shared face across slots', () => {
+    const spec = {
+      meta: { layout: 'horizontal' },
+      nodes: [
+        { id: 'a', label: 'A', position: { x: 100, y: 200 } },
+        { id: 'b', label: 'B', position: { x: 400, y: 100 } },
+        { id: 'c', label: 'C', position: { x: 400, y: 300 } }
+      ],
+      edges: [
+        { from: 'a', to: 'b' },
+        { from: 'a', to: 'c' }
+      ]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    // Slots keep the legacy 0.25-first order but dodge to the next slot that
+    // honors the 30px corridor rule (0.5 on a 60px face is only 15px away).
+    assert.ok(xml.includes('exitY=0.25'))
+    assert.ok(xml.includes('exitY=0.75'))
+  })
+})
+
+describe('layout quality metrics', () => {
+  it('counts an edge cutting through an unrelated node', () => {
+    const spec = {
+      meta: { layout: 'horizontal' },
+      nodes: [
+        { id: 'a', label: 'A', bounds: { x: 40, y: 100, width: 80, height: 40 } },
+        { id: 'mid', label: 'Mid', bounds: { x: 240, y: 100, width: 80, height: 40 } },
+        { id: 'c', label: 'C', bounds: { x: 440, y: 100, width: 80, height: 40 } }
+      ],
+      edges: [{ from: 'a', to: 'c' }]
+    }
+    const metrics = computeLayoutQualityMetrics(spec)
+    assert.equal(metrics.edgeNodeCrossings, 1)
+    assert.equal(metrics.edgeEdgeCrossings, 0)
+    assert.equal(metrics.totalEdgeLength, 320)
+  })
+
+  it('counts crossing edge pairs and stays silent for clean layouts', () => {
+    const crossing = {
+      meta: { layout: 'horizontal' },
+      nodes: [
+        { id: 'a', label: 'A', bounds: { x: 40, y: 40, width: 80, height: 40 } },
+        { id: 'b', label: 'B', bounds: { x: 40, y: 240, width: 80, height: 40 } },
+        { id: 'c', label: 'C', bounds: { x: 440, y: 40, width: 80, height: 40 } },
+        { id: 'd', label: 'D', bounds: { x: 440, y: 240, width: 80, height: 40 } }
+      ],
+      edges: [
+        { from: 'a', to: 'd' },
+        { from: 'b', to: 'c' }
+      ]
+    }
+    assert.equal(computeLayoutQualityMetrics(crossing).edgeEdgeCrossings, 1)
+
+    const clean = {
+      meta: { layout: 'horizontal' },
+      nodes: [
+        { id: 'a', label: 'A', bounds: { x: 40, y: 40, width: 80, height: 40 } },
+        { id: 'b', label: 'B', bounds: { x: 240, y: 40, width: 80, height: 40 } }
+      ],
+      edges: [{ from: 'a', to: 'b' }]
+    }
+    const metrics = computeLayoutQualityMetrics(clean)
+    assert.equal(metrics.edgeNodeCrossings, 0)
+    assert.equal(metrics.edgeEdgeCrossings, 0)
+    assert.equal(metrics.totalEdgeLength, 120)
+  })
+})
+
+describe('straight orthogonal routing', () => {
+  function extractEdges(xml) {
+    const edges = []
+    const re = /<mxCell [^>]*style="([^"]*)"[^>]*edge="1"[^>]*>/g
+    let match
+    while ((match = re.exec(xml)) !== null) {
+      const style = match[1]
+      const get = (key) => {
+        const found = new RegExp(`${key}=(-?[0-9.]+)`).exec(style)
+        return found ? Number(found[1]) : undefined
+      }
+      edges.push({
+        style,
+        exitX: get('exitX'),
+        exitY: get('exitY'),
+        entryX: get('entryX'),
+        entryY: get('entryY')
+      })
+    }
+    return edges
+  }
+
+  it('aligns a vertical edge between different-width boxes into one straight line', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'wide', label: 'Wide', bounds: { x: 80, y: 40, width: 880, height: 64 } },
+        { id: 'narrow', label: 'Narrow', bounds: { x: 120, y: 280, width: 344, height: 64 } }
+      ],
+      edges: [{ from: 'narrow', to: 'wide' }]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    const [edge] = extractEdges(xml)
+    const absExit = 120 + edge.exitX * 344
+    const absEntry = 80 + edge.entryX * 880
+    assert.ok(Math.abs(absExit - absEntry) < 0.1, `expected collinear, delta=${Math.abs(absExit - absEntry)}`)
+    assert.equal(absExit, 120 + 344 / 2)
+    assert.equal(edge.exitY, 0)
+    assert.equal(edge.entryY, 1)
+  })
+
+  it('keeps multiple edges into a wide bar aligned with each counterpart center', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'bar', label: 'Bar', bounds: { x: 80, y: 400, width: 880, height: 56 } },
+        { id: 'a', label: 'A', bounds: { x: 120, y: 560, width: 160, height: 48 } },
+        { id: 'b', label: 'B', bounds: { x: 600, y: 560, width: 160, height: 48 } }
+      ],
+      edges: [
+        { from: 'a', to: 'bar' },
+        { from: 'b', to: 'bar' }
+      ]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    const edges = extractEdges(xml)
+    const coords = []
+    for (const [index, source] of [
+      [0, { x: 120, width: 160 }],
+      [1, { x: 600, width: 160 }]
+    ]) {
+      const edge = edges[index]
+      const absExit = source.x + edge.exitX * source.width
+      const absEntry = 80 + edge.entryX * 880
+      assert.ok(Math.abs(absExit - absEntry) < 0.1, `edge ${index} not collinear`)
+      assert.equal(absExit, source.x + source.width / 2)
+      coords.push(absExit)
+    }
+    assert.ok(Math.abs(coords[0] - coords[1]) >= 30)
+  })
+
+  it('separates a bidirectional pair into two parallel straight lines', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'top', label: 'Top', bounds: { x: 100, y: 0, width: 300, height: 60 } },
+        { id: 'bottom', label: 'Bottom', bounds: { x: 100, y: 240, width: 300, height: 60 } }
+      ],
+      edges: [
+        { from: 'top', to: 'bottom' },
+        { from: 'bottom', to: 'top' }
+      ]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    const edges = extractEdges(xml)
+    const downCoord = 100 + edges[0].exitX * 300
+    const downEntry = 100 + edges[0].entryX * 300
+    const upCoord = 100 + edges[1].exitX * 300
+    const upEntry = 100 + edges[1].entryX * 300
+    assert.ok(Math.abs(downCoord - downEntry) < 0.1, 'downward edge must stay straight')
+    assert.ok(Math.abs(upCoord - upEntry) < 0.1, 'upward edge must stay straight')
+    assert.ok(Math.abs(downCoord - upCoord) >= 29.9, `parallel pair too close: ${Math.abs(downCoord - upCoord)}`)
+  })
+
+  it('falls back to face slots when no collinear interval exists', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'a', label: 'A', bounds: { x: 0, y: 0, width: 100, height: 60 } },
+        { id: 'b', label: 'B', bounds: { x: 300, y: 200, width: 100, height: 60 } }
+      ],
+      edges: [{ from: 'a', to: 'b' }]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    const [edge] = extractEdges(xml)
+    assert.equal(edge.exitX, 1)
+    assert.equal(edge.exitY, 0.5)
+    assert.equal(edge.entryX, 0)
+    assert.equal(edge.entryY, 0.5)
+  })
+
+  it('keeps explicit user connection points untouched', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'wide', label: 'Wide', bounds: { x: 80, y: 40, width: 880, height: 64 } },
+        { id: 'narrow', label: 'Narrow', bounds: { x: 120, y: 280, width: 344, height: 64 } }
+      ],
+      edges: [
+        {
+          from: 'narrow',
+          to: 'wide',
+          style: { exitX: 0.25, exitY: 0, entryX: 0.75, entryY: 1, exitDx: 0, exitDy: 0, entryDx: 0, entryDy: 0 }
+        }
+      ]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    const [edge] = extractEdges(xml)
+    assert.equal(edge.exitX, 0.25)
+    assert.equal(edge.entryX, 0.75)
+  })
+
+  it('routes overlapping wide/narrow boxes vertically instead of through their bodies', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'browser', label: 'Browser', bounds: { x: 80, y: 40, width: 880, height: 64 } },
+        { id: 'web', label: 'Web', bounds: { x: 600, y: 280, width: 360, height: 64 } }
+      ],
+      edges: [{ from: 'browser', to: 'web' }]
+    }
+    const { warnings } = specToDrawioXml(spec, { silent: true, returnWarnings: true })
+    const xml = specToDrawioXml(spec, { silent: true })
+    const [edge] = extractEdges(xml)
+    assert.equal(edge.exitY, 1, 'edge should leave the bottom face')
+    assert.equal(edge.entryY, 0, 'edge should enter the top face')
+    const segmentWarnings = warnings.filter((w) => String(w.message || w).includes('short final segment'))
+    assert.equal(segmentWarnings.length, 0)
+  })
+
+  it('warns when explicit points bend an edge that could be straight', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'top', label: 'Top', bounds: { x: 100, y: 0, width: 300, height: 60 } },
+        { id: 'bottom', label: 'Bottom', bounds: { x: 100, y: 240, width: 300, height: 60 } }
+      ],
+      edges: [
+        {
+          from: 'top',
+          to: 'bottom',
+          style: { exitX: 0.2, exitY: 1, entryX: 0.8, entryY: 0, exitDx: 0, exitDy: 0, entryDx: 0, entryDy: 0 }
+        }
+      ]
+    }
+    const { warnings } = specToDrawioXml(spec, { silent: true, returnWarnings: true })
+    const bendWarnings = warnings.filter((w) => String(w.message || w).includes('off a straight vertical line'))
+    assert.equal(bendWarnings.length, 1)
+  })
+})
+
+describe('replicate quality gates', () => {
+  it('forces plain text nodes transparent even when the spec asks for white', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        {
+          id: 'note',
+          label: 'note',
+          type: 'text',
+          bounds: { x: 0, y: 0, width: 120, height: 40 },
+          style: { fillColor: '#FFFFFF', strokeColor: '#FF0000' }
+        }
+      ],
+      edges: []
+    }
+    const { xml, warnings } = specToDrawioXml(spec, { silent: true, returnWarnings: true })
+    const styleMatch = /<mxCell[^>]*value="note"[^>]*style="([^"]*)"/.exec(xml)
+    assert.ok(styleMatch, 'text cell should exist')
+    assert.match(styleMatch[1], /fillColor=none/)
+    assert.match(styleMatch[1], /strokeColor=none/)
+    assert.match(styleMatch[1], /labelBackgroundColor=none/)
+    assert.ok(!styleMatch[1].includes('overflow=hidden'), 'text nodes must not clip their content')
+    const overrideWarnings = warnings.filter((w) => String(w.message || w).includes('always render transparent'))
+    assert.equal(overrideWarnings.length, 2)
+  })
+
+  it('warns when text bounds are smaller than the content estimate', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        {
+          id: 'clipped',
+          label: '过程数据报表汇总说明',
+          type: 'text',
+          bounds: { x: 0, y: 0, width: 40, height: 16 }
+        }
+      ],
+      edges: []
+    }
+    const { warnings } = specToDrawioXml(spec, { silent: true, returnWarnings: true })
+    const clipWarnings = warnings.filter((w) => String(w.message || w).includes('smaller than the estimated content size'))
+    assert.equal(clipWarnings.length, 1)
+  })
+
+  it('adds a bold default endSize to default (open) and explicit block arrows, honoring overrides', () => {
+    const theme = loadTheme('tech-blue')
+    const defaultStyle = generateConnectorStyle({ from: 'a', to: 'b' }, theme)
+    assert.match(defaultStyle, /endArrow=open/)
+    assert.match(defaultStyle, /endSize=12/)
+    const blockStyle = generateConnectorStyle({ from: 'a', to: 'b', style: { endArrow: 'block' } }, theme)
+    assert.match(blockStyle, /endArrow=block/)
+    assert.match(blockStyle, /endSize=12/)
+    const overridden = generateConnectorStyle({ from: 'a', to: 'b', style: { endSize: 6 } }, theme)
+    assert.match(overridden, /endSize=6/)
+  })
+
+  it('converts label newlines to <br> so vertical CJK labels survive XML attributes', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'v', label: '可\n视\n化', type: 'text', bounds: { x: 0, y: 0, width: 32, height: 80 } },
+        { id: 'a', label: 'A', bounds: { x: 100, y: 200, width: 80, height: 40 } },
+        { id: 'b', label: 'B', bounds: { x: 100, y: 400, width: 80, height: 40 } }
+      ],
+      edges: [{ from: 'a', to: 'b', label: '上\n位' }]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    assert.ok(xml.includes('可&lt;br&gt;视&lt;br&gt;化'), 'node label newlines become <br>')
+    assert.ok(xml.includes('上&lt;br&gt;位'), 'edge label newlines become <br>')
+  })
+
+  it('keeps math labels free of injected <br> tags', () => {
+    const spec = {
+      meta: {},
+      nodes: [{ id: 'f', label: '$$a=b\nc=d$$', type: 'formula', bounds: { x: 0, y: 0, width: 120, height: 60 } }],
+      edges: []
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    assert.ok(!xml.includes('&lt;br&gt;'), 'math labels keep raw newlines')
+  })
+
+  it('reports floating edges and arrow-shape connectors as validateXml warnings', () => {
+    const xml =
+      '<mxGraphModel><root>' +
+      '<mxCell id="0"/>' +
+      '<mxCell id="1" parent="0"/>' +
+      '<mxCell id="2" value="A" style="rounded=1" vertex="1" parent="1"><mxGeometry x="0" y="0" width="80" height="40" as="geometry"/></mxCell>' +
+      '<mxCell id="3" value="" style="edgeStyle=orthogonalEdgeStyle" edge="1" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>' +
+      '<mxCell id="4" value="" style="shape=singleArrow;fillColor=#000000" vertex="1" parent="1"><mxGeometry x="100" y="0" width="60" height="20" as="geometry"/></mxCell>' +
+      '<mxCell id="5" value="t" style="text;html=1;fillColor=#FFFFFF" vertex="1" parent="1"><mxGeometry x="0" y="100" width="60" height="20" as="geometry"/></mxCell>' +
+      '</root></mxGraphModel>'
+    const result = validateXml(xml)
+    assert.equal(result.valid, true)
+    const floating = result.warnings.filter((w) => w.includes('not bound to nodes'))
+    const arrowShapes = result.warnings.filter((w) => w.includes('arrow shape'))
+    const whiteText = result.warnings.filter((w) => w.includes('white background'))
+    assert.equal(floating.length, 1)
+    assert.equal(arrowShapes.length, 1)
+    assert.equal(whiteText.length, 1)
+  })
+
+  it('flags edge labels that sit on their own connector', () => {
+    const spec = {
+      meta: {},
+      nodes: [
+        { id: 'a', label: 'A', bounds: { x: 100, y: 0, width: 120, height: 40 } },
+        { id: 'b', label: 'B', bounds: { x: 100, y: 300, width: 120, height: 40 } }
+      ],
+      edges: [{ from: 'a', to: 'b', label: '很长的水平标签文字', labelOffset: { x: 0, y: 0 } }]
+    }
+    const { warnings } = specToDrawioXml(spec, { silent: true, returnWarnings: true })
+    const onLine = warnings.filter((w) => String(w.message || w).includes('sits on its own connector'))
+    assert.equal(onLine.length, 1)
+  })
+
+  it('accepts none as an explicit transparent module fill', () => {
+    const spec = {
+      meta: {},
+      modules: [{ id: 'm', label: 'M', style: { fillColor: 'none', strokeColor: '#000000' } }],
+      nodes: [{ id: 'a', label: 'A', module: 'm', bounds: { x: 0, y: 0, width: 80, height: 40 } }],
+      edges: []
+    }
+    const { warnings } = specToDrawioXml(spec, { silent: true, returnWarnings: true })
+    const colorWarnings = warnings.filter((w) => String(w.message || w).includes('Invalid color "none"'))
+    assert.equal(colorWarnings.length, 0)
+  })
+})
+
+// ============================================================================
+// Font ladder, content-aware sizing, class shrink, and print gate
+// ============================================================================
+
+describe('font ladder and fit system', () => {
+  const academicMeta = {
+    profile: 'academic-paper',
+    figureType: 'architecture',
+    theme: 'academic',
+    title: 'T',
+    description: 'D'
+  }
+
+  it('materializes the ladder (module 22 / node 20 / edge 18) and keeps author YAML untouched', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      modules: [{ id: 'm1', label: '服务接口层' }],
+      nodes: [
+        { id: 'a', label: '训练服务\n独立子进程 · GPU绑定', type: 'service', module: 'm1' },
+        { id: 'b', label: 'Training API', type: 'service', module: 'm1' }
+      ],
+      edges: [{ from: 'a', to: 'b', label: '操作请求' }]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    assert.ok(xml.includes('fontSize=22'), 'module titles should use the 22px ladder value')
+    assert.ok(xml.includes('fontSize=20'), 'node labels should use the 20px ladder value')
+    assert.ok(xml.includes('fontSize=18'), 'edge labels should use the 18px ladder value')
+    assert.strictEqual(spec.nodes[0].style, undefined, 'font planning must not mutate the author spec')
+  })
+
+  it('grows preset boxes to fit long labels only in content-aware mode', () => {
+    const label = 'APScheduler 单实例（周期触发 · 任务登记 · 作业库持久化）'
+    const grown = getNodeSize(null, 'service', label, { contentAware: true, fontSize: 20 })
+    assert.ok(grown.width > 400, `long CJK label should grow the box, got ${grown.width}`)
+    const legacy = getNodeSize(null, 'service', label)
+    assert.deepStrictEqual(legacy, { width: 120, height: 60 }, 'without options the preset is unchanged')
+    const operator = getNodeSize(null, 'operator', 'max', { contentAware: true, fontSize: 20 })
+    assert.deepStrictEqual(operator, { width: 32, height: 32 }, 'operators keep their size-coded preset')
+  })
+
+  it('shrinks a class uniformly to the tightest explicit bounds', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      nodes: [
+        { id: 'n1', label: '统一调度层核心组件', type: 'service', bounds: { x: 0, y: 0, width: 180, height: 48 } },
+        { id: 'n2', label: '短标签', type: 'service', bounds: { x: 0, y: 100, width: 300, height: 48 } }
+      ],
+      edges: []
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    const sizes = [...xml.matchAll(/fontSize=(\d+)/g)].map((m) => Number(m[1]))
+    assert.deepStrictEqual(sizes, [18, 18], 'both class members should share the shrunk size')
+  })
+
+  it('clamps the shrink at the floor and reports the leftover overflow', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      nodes: [
+        { id: 'x', label: '超长中文标签放不下这个盒子的情况', type: 'service', bounds: { x: 0, y: 0, width: 90, height: 30 } }
+      ],
+      edges: []
+    }
+    const { xml, warnings } = specToDrawioXml(spec, { returnWarnings: true, silent: true })
+    assert.ok(xml.includes('fontSize=12'), 'shrink should stop at the 12px floor')
+    assert.ok(
+      warnings.some((w) => String(w.message).includes('label needs')),
+      'validateLabelFit should report the overflow left at the floor'
+    )
+  })
+
+  it('keeps explicit style.fontSize overrides on nodes and edges', () => {
+    const spec = {
+      meta: { theme: 'tech-blue' },
+      nodes: [
+        { id: 'e1', label: '固定字号', type: 'service', style: { fontSize: 9 } },
+        { id: 'e2', label: 'B', type: 'service' }
+      ],
+      edges: [{ from: 'e1', to: 'e2', label: 'flow', style: { fontSize: 10 } }]
+    }
+    const xml = specToDrawioXml(spec, { silent: true })
+    assert.ok(xml.includes('fontSize=9;'), 'node override should survive font planning')
+    assert.ok(xml.includes('fontSize=10;'), 'edge override should survive font planning')
+  })
+
+  it('meta.print drives the print-readability warning', () => {
+    const spec = {
+      meta: { ...academicMeta, canvas: '1900x900', print: { target: 'cn-thesis' } },
+      modules: [],
+      nodes: [{ id: 'p1', label: '节点', type: 'service' }],
+      edges: []
+    }
+    const { warnings } = specToDrawioXml(spec, { returnWarnings: true, silent: true })
+    const printWarning = warnings.map((w) => String(w.message)).find((m) => m.includes('prints at'))
+    assert.ok(printWarning, 'wide canvas with cn-thesis target should warn')
+    assert.ok(printWarning.includes('440'), 'warning should use the cn-thesis 440pt width')
+    assert.ok(printWarning.includes('9pt floor'), 'warning should use the cn-thesis 9pt floor')
+  })
+
+  it('validates meta.print shape', () => {
+    const base = { nodes: [{ id: 'n1', label: 'Note' }], edges: [], modules: [] }
+    assert.throws(
+      () => validateSpec({ ...base, meta: { print: { target: 'a4' } } }),
+      /Invalid meta\.print\.target/
+    )
+    assert.throws(
+      () => validateSpec({ ...base, meta: { print: { target: 'cn-thesis', widthPt: -1 } } }),
+      /meta\.print\.widthPt must be a positive number/
+    )
+    assert.throws(() => validateSpec({ ...base, meta: { print: {} } }), /meta\.print requires target or widthPt/)
+  })
+
+  it('no longer warns about 8-10pt labels on the academic profile', () => {
+    const spec = {
+      meta: { ...academicMeta },
+      modules: [],
+      nodes: [{ id: 'n1', label: 'Node', type: 'service', style: { fontSize: 20 } }],
+      edges: []
+    }
+    const { warnings } = specToDrawioXml(spec, { returnWarnings: true, silent: true })
+    assert.ok(
+      warnings.every((w) => !String(w.message).includes('8-10pt')),
+      'the misleading 8-10pt gate should be gone'
     )
   })
 })

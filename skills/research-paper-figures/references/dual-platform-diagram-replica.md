@@ -6,22 +6,23 @@ This reference adapts useful ideas from `uigiuf/codex-visio-replica-workflow` in
 
 Reference images are not final figures. The formal diagram must be editable, source-traceable, exported, and audited.
 
-## Mac Route: draw.io MCP
+## Mac Route: local academic draw.io
 
 Use this route on the Mac research console.
 
 ```text
-Image Gen / screenshot / paper example
--> content accuracy check
+Image Gen when no reliable source image exists, otherwise supplied screenshot / paper example
+-> content and topology accuracy check
 -> diagram plan under docs/thesis/diagram-plans/
--> draw.io MCP redraw
+-> drawio-academic-skills YAML/spec authoring
+-> sibling drawio CLI native redraw
 -> SVG/PDF/PNG export
 -> optional PPTX packaging with Presentations
 -> docs/thesis/diagram-replica-tasks.md
 -> figure-plan.md / network-architecture-figures.md / final-audit.md
 ```
 
-Use draw.io for:
+Use local `drawio-academic-skills` backed by `drawio` for:
 
 - model architecture diagrams
 - method pipelines
