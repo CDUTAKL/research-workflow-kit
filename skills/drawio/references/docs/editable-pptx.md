@@ -24,25 +24,27 @@ python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 | draw.io | 读取压缩与未压缩页面、基本框体、显式折线、常见双端箭头和边的 `value` 标签，按弧长和偏移定位 | 子单元格形式的边标签须先改为边值。专用图模、自动路由、复杂嵌套、HTML 数学与图片需专门处理 |
 | PowerPoint | 保留原生文字、形状、连线与矩阵色块。关闭对象和主题阴影 | 连接器分段独立，移动节点后须复核连线。渐变近似为两色，不能保证跨平台字体和抗锯齿完全相同 |
 
+一个 SVG `path` 含多个子路径时，`marker-start` 只放在整条路径首个顶点，`marker-end` 只放在最后一个顶点。若各段都需要箭头，拆成多个独立路径。支持数字坐标的 `refX` 与 `refY`，包括 `refX="0"` 的外伸箭头。箭头必须为本地直线段轮廓，无裁剪、嵌套标记或特殊变换。自动居中框在端点外侧覆盖 23 像素，超出框的细节请另加局部框。
+
 遇到不支持的输入时，先在副本中展开几何或改用明确支持的简单图形。转换成功仅表示文件可写入。仍需核对文本、颜色、端点和特效，尤其是没有独立检测框的细小区域。
 
 ## 判读结果
 
 1. 脚本用独立的 LibreOffice 用户配置导出 PDF。按 1920 × 1080 画布居中比较，参考图按 96.5% 的可用范围缩放。仅在 LibreOffice 工作流中补偿实测的 58% 上下标二次缩小。其他版本和 PowerPoint 可能采用不同的字形度量。
-2. 每页和每个可见连线的首尾分别检查。端点沿线段内侧取 46 × 46 像素，靠页边时裁至画布。未声明箭头的端点同样检查，以发现漏画。需要额外检查公式、分叉或局部标签时，在对应 PNG 旁添加 `figure.regions.json` 或 `model.p1.regions.json`。文件内容例如 `[[1171,517,1217,563]]`，每个框按左、上、右、下给出整数像素，右、下为开区间。
+2. 每页和每个可见子路径的首尾分别检查。每个端点独立取两个 46 × 46 像素框。一个沿线段内侧，另一个以端点为中心，同时覆盖向外延伸的箭头。靠页边时裁至画布。未声明箭头的端点同样检查，以发现漏画和多画。需要额外检查公式、分叉或局部标签时，在对应 PNG 旁添加 `figure.regions.json` 或 `model.p1.regions.json`。文件内容例如 `[[1171,517,1217,563]]`，每个框按左、上、右、下给出整数像素，右、下为开区间。
 3. 与 `figure_qa.py` 使用同一算法。任一图像任一 RGB 通道小于 245 的像素计入比较。各通道绝对差取平均再除以 255。每个区域均须有有效像素且误差不超过 0.035。灰度均值仅用于选择合格轮次，不能抵消局部失败。误差不代表还原率。
 4. 查看 `qa.json` 中的逐页、逐框数据和选中轮次。无合格轮次时命令以非零状态退出，只保留诊断文件。缺图、页数不符、字体异常等运行错误可能在生成报告之前停止。修订源文件后换新目录复验，不得放宽阈值。
 5. 打开配套的 `selected.pdf` 和 `selected.pptx`，核对普通文字与上下标、双向箭头、拓扑、线与标签遮挡以及图例。验收脚本也会临时修改并重开原生对象。最终仍须在实际使用平台核验，报告测试环境和未覆盖项目。
 
 ## English quick reference
 
-Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and 46 × 46 connector-end crops against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
+Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
 
-The subset covers translated SVG groups, simple text runs, local polygonal markers, straight segments and basic draw.io page geometry including edge values. Flatten unsupported transforms, curves and clips into editable objects before export. Manually verify stencil shapes, gradients, label overlap, text substitutions and routing. The renderer-specific 58% script-size compensation applies only to the LibreOffice review workflow.
+Each path has only one start and one end marker even across multiple subpaths. Numeric `refX="0"` is supported for simple outward markers. Add manual boxes for tips extending beyond the 23-pixel centered half-width. The subset covers translated SVG groups, simple text runs, local polygonal markers, straight segments and basic draw.io page geometry including edge values. Flatten unsupported transforms, curves and clips into editable objects before export. Manually verify stencil shapes, gradients, label overlap, text substitutions and routing. The renderer-specific 58% script-size compensation applies only to the LibreOffice review workflow.
 
 ## 本地回归
 
-在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及故意漏箭头的反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。
+在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及故意漏掉内侧、外侧箭头的两个反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。
 
 ```sh
 python3 -B tests/pptx_export_tests.py

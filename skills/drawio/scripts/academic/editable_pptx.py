@@ -229,12 +229,19 @@ def add_page(prs, root, libreoffice):
         contours = paths(kind,attrs)
         if not contours and any(attrs.get('marker-'+pos,'none')!='none' for pos in ('start','end')):
             raise ValueError('Empty line with SVG marker')
-        for part in contours:
+        for index, part in enumerate(contours):
             part = [(x+dx,y+dy) for x,y in part]
             if len(part)<2:
                 raise ValueError('Expected two or more points')
             if attrs.get('fill','black')=='none' or len(part)==2:
-                connector(part,attrs)
+                # 同一 SVG path 可以含多次 M。首尾标记只属于整条路径的首尾，
+                # 中间子路径的端点仍保留在检查清单内，以发现意外复制的箭头。
+                props = attrs.copy()
+                if index > 0:
+                    props.pop('marker-start', None)
+                if index < len(contours)-1:
+                    props.pop('marker-end', None)
+                connector(part,props)
             elif any(attrs.get('marker-'+pos,'none')!='none' for pos in ('start','end')):
                 raise ValueError('Use fill="none" on paths with markers or expand the marker')
             else:

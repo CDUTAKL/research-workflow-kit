@@ -13,15 +13,18 @@ WIDTH, HEIGHT = 1920, 1080
 
 
 def endpoint_boxes(entries, emu):
-    """从源图端点向线段内部取 46×46 像素。无箭头的端点也要查，才能发现缺箭头。"""
+    """同时检查端点内侧与端点两侧。无箭头的连接也要检查，才能发现漏画。"""
     for entry in entries:
         x, y = (v/emu for v in entry['point'])
         dx, dy = entry['toward'][0]/emu-x, entry['toward'][1]/emu-y
         distance = math.hypot(dx,dy)
         if distance <= 0 or not (0 <= x < WIDTH and 0 <= y < HEIGHT):
             raise ValueError('Connector outside slide or no direction')
-        cx, cy = round(x+23*dx/distance), round(y+23*dy/distance)
-        yield entry['side'], [max(0,cx-23), max(0,cy-23), min(WIDTH,cx+23), min(HEIGHT,cy+23)]
+        # 原检查区域覆盖线段内侧。refX=0 的箭头可能全部伸向外侧，
+        # 所以每个端点还要独立检查居中框，不能根据已导出的标记猜测需不需要。
+        for kind, offset in ((entry['side']+'-center', 0), (entry['side'], 23)):
+            cx, cy = round(x+offset*dx/distance), round(y+offset*dy/distance)
+            yield kind, [max(0,cx-23), max(0,cy-23), min(WIDTH,cx+23), min(HEIGHT,cy+23)]
 
 
 def reference_frame(ref, aspect):
