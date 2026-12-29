@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
+from pptx_curve import curve_sites
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'qa'))
 from figure_qa import active_error, REPLICATE_LIMIT
@@ -106,21 +107,44 @@ def save_crops(reference, rendered, checks, output, slide):
             item[key] = f'{root.name}/{name}'
 
 
-def reference_frame(ref, aspect):
+def slide_bounds(aspect):
+    """原生对象与参考图统一由源画布决定取整和居中，不能各算一个缩放比。"""
+    if not math.isfinite(aspect) or aspect <= 0:
+        raise ValueError('Invalid source aspect')
+    scale = .965*min(WIDTH/aspect, HEIGHT)
+    w,h = round(aspect*scale),round(scale)
+    if min(w,h) < 1:
+        raise ValueError('Source is too thin for slide comparison')
+    return (WIDTH-w)//2,(HEIGHT-h)//2,w,h
+
+
+def reference_frame(ref, aspect, *, geometry=None):
     with Image.open(ref) as original:
         src = original.convert('RGBA')
-    if aspect and abs(src.width - aspect*src.height) > max(1, src.width*.002):
-        raise ValueError(f'Source and reference aspect mismatch on {ref}')
-    sc = .965*min(WIDTH/src.width,HEIGHT/src.height)
-    size = tuple(round(d*sc) for d in src.size)
+    actual = src.width/src.height
+    ratio = actual if aspect is None else aspect
+    x,y,w,h = slide_bounds(ratio)
+    # 以一边为基准，另一边栅格化时可向上或向下取整。整像素及以上偏差
+    # 可能来自裁剪或画幅变化，不能靠强制拉伸参考图取得通过结果。
+    dx,dy = src.width-ratio*src.height,src.height-src.width/ratio
+    error = min(abs(dx),abs(dy))
+    if error >= 1-1e-9:
+        raise ValueError(f'Source and reference aspect mismatch on {ref}: {src.size}, '
+                         f'source ratio {ratio:.9g}, deviation {error:.6g} px; check cropping')
+    if geometry is not None:
+        geometry.update(referencePixels=list(src.size), sourceAspect=aspect,
+                        offset=[x,y], size=[w,h], rasterDeviationPx=error,
+                        mode='rounded-raster' if error>1e-9 else 'exact',
+                        originalFrame=list(slide_bounds(actual)))
     frame = Image.new('RGB',(WIDTH,HEIGHT),'white')
-    image = src.resize(size,Image.Resampling.LANCZOS)
-    frame.paste(image, ((WIDTH-size[0])//2,(HEIGHT-size[1])//2), image)
+    image = src.resize((w,h),Image.Resampling.LANCZOS)
+    frame.paste(image, (x,y), image)
     return frame
 
 
-def inspect_frame(reference, rendered, ref, entries, emu, *, wires=()):
-    boxes = [{'kind':'page','box':[0,0,WIDTH,HEIGHT]}, *connection_sites(wires,emu)]
+def inspect_frame(reference, rendered, ref, entries, emu, *, wires=(), curves=(), text=()):
+    boxes = [{'kind':'page','box':[0,0,WIDTH,HEIGHT]}, *connection_sites(wires,emu),
+             *curve_sites(curves,emu,WIDTH,HEIGHT), *text]
     for entry in entries:
         for kind, box in endpoint_boxes([entry],emu):
             boxes.append({'kind':kind, 'box':box, 'line':entry.get('line'), 'object':entry.get('object')})
@@ -137,11 +161,31 @@ def inspect_frame(reference, rendered, ref, entries, emu, *, wires=()):
     manual = []
     for index, item in enumerate(boxes,1):
         error = active_error(reference, rendered, item['box'])
+        if 'label' in item:
+            uncertain = []
+            for index_glyph,(x,y,r,b) in enumerate(item.pop('_glyphBoxes',()),1):
+                actual = [max(0,math.floor(x)),max(0,math.floor(y)),min(WIDTH,math.ceil(r)),min(HEIGHT,math.ceil(b))]
+                if actual[0]>=actual[2] or actual[1]>=actual[3] or any(
+                        all(lo==hi for lo,hi in image.crop(actual).getextrema())
+                        for image in (reference,rendered)):
+                    uncertain.append(index_glyph)
+            if uncertain:
+                item['unverifiedGlyphs'] = uncertain
+                item['manualReview'] = 'Check character positions with no verifiable glyph contrast.'
+            # 整片单色底也可能被计作有效像素。若文字框缺乏任何可见对比，
+            # 不得将“两个纯色块相同”记为文字通过。
+            if any(all(lo==hi for lo,hi in frame.crop(item['box']).getextrema())
+                   for frame in (reference,rendered)):
+                item['manualReview'] = 'Uniform label crop. Text visibility cannot be verified.'
+            item['evidence'] = ('failed' if item.get('failure') else
+                                'manual' if item.get('manualReview') else 'matched')
         item.update(id=f'R{index:04}',error=error,limit=REPLICATE_LIMIT,
-                    passed=error is not None and error <= REPLICATE_LIMIT)
+                    passed=error is not None and error <= REPLICATE_LIMIT and
+                    item.get('evidence','matched')=='matched')
         if item['kind'] in ('crossing','ambiguous','branch'):
             item['manualReview'] = ('Interior crossing. No connection inferred.' if item['kind']=='crossing'
                                     else 'Check if touching lines form a junction in the source.')
+        if item.get('manualReview'):
             manual.append(item['id'])
     return {'reference':Path(ref).name, 'checks':boxes, 'manualReview':manual,
             'passed':all(row['passed'] for row in boxes)}

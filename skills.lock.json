@@ -1,6 +1,6 @@
 {
   "drawing": {
-    "commit": "7bd45f6638a6d7575b5b4b0ab19ec7ba43095211",
+    "commit": "e2b273201ad3914e52b7183f30d8ce8cbdb69b94",
     "repository": "CDUTAKL/drawio-skills"
   },
   "previous": {
@@ -29,13 +29,13 @@
   "schema": 1,
   "skills": {
     "drawio": {
-      "files": 334,
-      "sha256": "eef353b9204c83c0df93c06701e00431cbe0a8711104795b28281e84b19c585e",
+      "files": 336,
+      "sha256": "1b8855e91beafccde120a9fae013e6740717568f63626f3b438efd7670475dd6",
       "version": "3.0.0"
     },
     "drawio-academic-skills": {
       "files": 26,
-      "sha256": "167439e4e3baff6faa41aafcea97dc09390f466370bcb3f718eb61ce6714d68c",
+      "sha256": "6a41a2d82019647ee01162b8ac26777d0ee51e3184cf6d71d29cf1148cf2d477",
       "version": "3.0.0"
     },
     "research-autoresearch-loop": {

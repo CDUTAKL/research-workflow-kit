@@ -47,7 +47,7 @@ def edge_label(points, geometry):
     raise ValueError('Cannot place edge label')
 
 
-def label(svg, value, x, y, style, edge_bg=None):
+def label(svg, value, x, y, style, edge_bg=None, *, cell_id=None):
     if not value:
         return
     if re.search(r'<(?:sub|sup|math|img)\b|\\\(|\$\$', value, re.I):
@@ -65,6 +65,8 @@ def label(svg, value, x, y, style, edge_bg=None):
             'x': str(x), 'y': str(y+.35*size+(i-(len(lines)-1)/2)*size*1.15),
         })
         item.text = line
+        if cell_id:
+            item.set('mx-label-source',cell_id)
         if edge_bg:
             bg = style.get('labelBackgroundColor', 'default')
             item.set('mx-label-background', edge_bg if bg == 'default' else bg)
@@ -141,7 +143,8 @@ def mx(root):
             ET.SubElement(svg, 'polyline', points=' '.join('%s,%s'%p for p in points), **attrs)
             if value:
                 bg = root.get('background','#ffffff')
-                label(svg, value, *edge_label(points, geometry), style, bg if bg != 'none' else '#ffffff')
+                label(svg, value, *edge_label(points, geometry), style, bg if bg != 'none' else '#ffffff',
+                      cell_id=cell.get('id'))
             continue
         shape = style.get('shape', cell.get('style','').split(';')[0])
         if '=' not in shape and shape not in ('','text','group','rect','rectangle','ellipse','rhombus','triangle'):
@@ -154,5 +157,5 @@ def mx(root):
             radius = float(style.get('arcSize',16))/2 if style.get('rounded') == '1' else 0
             ET.SubElement(svg, 'rect', x=str(x), y=str(y), width=str(w), height=str(h),
                           rx=str(radius), kind=shape, **attrs)
-        label(svg, value, x+w/2, y+h/2, style)
+        label(svg, value, x+w/2, y+h/2, style,cell_id=cell.get('id'))
     return svg

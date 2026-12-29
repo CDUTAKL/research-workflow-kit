@@ -487,6 +487,8 @@ def run(svg,output,reference,measure_only=False,measurements=None):
     plans=[{k:[None]*len(rows) for k in ENGINES}]
     errors=[]
     renders=[]
+    rendered=[]
+    reuse=[]
     for n in range(3):
         dest=output/('round'+str(n))/name
         dest.parent.mkdir(exist_ok=True)
@@ -497,17 +499,34 @@ def run(svg,output,reference,measure_only=False,measurements=None):
             build(src,dest,rows,scale,plans[n])
             verify(dest,rows,plans[n])
         images,info=render(dest,scale,ref)
+        rendered.append(dest)
         renders.append(info)
         errors.append({k:losses(ref,images[k],rows) for k in ENGINES})
         if n<2:
-            plans.append(propose(rows,scale,ref,images,plans[n],n==0))
+            next_plan=propose(rows,scale,ref,images,plans[n],n==0)
+            if next_plan in plans:
+                reuse.append(dict(stage='proposal',round=plans.index(next_plan)))
+                break
+            plans.append(next_plan)
     best=choose(errors,plans,rows)
     reverted=[]
+    attempted=[]
     for attempt in range(3):
-        dest=output/('check'+str(attempt))/name
-        build(src,dest,rows,scale,best)
-        counts=verify(dest,rows,best)
-        images,info=render(dest,scale,ref)
+        require(best not in attempted,'Calibration rollback repeated a rejected candidate')
+        attempted.append(copy.deepcopy(best))
+        if best in plans:
+            # 复用本次运行内完全相同方案的原生文件和配套导出件。仍重新读取
+            # 两份实际图像并逐标签检查，不借用其他目录、旧运行或相似候选的分数。
+            index=plans.index(best)
+            dest,info=rendered[index],renders[index]
+            counts=verify(dest,rows,best)
+            images={k:read_gray(dest.parent/f'{name}-{k}.png') for k in ENGINES}
+            reuse.append(dict(stage='verification',round=index))
+        else:
+            dest=output/('check'+str(attempt))/name
+            build(src,dest,rows,scale,best)
+            counts=verify(dest,rows,best)
+            images,info=render(dest,scale,ref)
         final={k:losses(ref,images[k],rows) for k in ENGINES}
         bad=[(k,i) for k in ENGINES for i,v in enumerate(final[k]) if v>errors[0][k][i]+.01]
         if not bad:
@@ -522,7 +541,7 @@ def run(svg,output,reference,measure_only=False,measurements=None):
     for ext in ('.drawio','.pptx','-draw.png','-ppt.png','-ppt.pdf'):
         shutil.copyfile(dest.parent/(name+ext),output/(name+ext))
     report=dict(size=ref.shape[::-1],scale=scale,counts=counts,rounds=renders,
-                final=info,rollback=reverted,rows=rows,summary={})
+                final=info,rollback=reverted,rows=rows,summary={},reused=reuse)
     for i,r in enumerate(rows):
         for k in ENGINES:
             r[k]=dict(before=errors[0][k][i],after=final[k][i],offsets=best[k][i],

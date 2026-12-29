@@ -201,7 +201,7 @@ python3 ../drawio/scripts/academic/editable_pptx.py working.pptx figure.svg othe
 python3 ../drawio/scripts/academic/pptx_loop.py new-review figure.svg other.drawio
 ```
 
-Read [native PPTX export and acceptance](../drawio/references/docs/editable-pptx.md) for dependencies, supported geometry and limits. Use one reference per page, such as `figure.png` or `other.p1.png` and `other.p2.png`. Preserve ordinary text, superscript and subscript runs, translated groups, straight connectors and both arrow ends. For special stencils, implicit routes, HTML math, clipping or curves, prepare editable geometry first. Never flatten a slide into a picture.
+Read [native PPTX export and acceptance](../drawio/references/docs/editable-pptx.md) for dependencies, supported geometry and limits. Use one reference per page, such as `figure.png` or `other.p1.png` and `other.p2.png`. Preserve ordinary text, superscript and subscript runs, translated groups, straight connectors and both arrow ends. Open, solid, unfilled SVG Béziers stay editable. Prepare special stencils, implicit routes, HTML math, clips, elliptical arcs and other curve styles separately. Declare a font family and size directly or by inheritance. Check fixed source label and script crops, native text and positioned PDF characters. Withhold automatic selection for uncertain text evidence. Never flatten a slide into a picture.
 
 ### Rendered PPTX QA v3
 

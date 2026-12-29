@@ -49,7 +49,7 @@ research-data-availability
 research-final-audit
 ```
 
-The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The paired 3.0.0 candidate is pinned to [the drawing repository](https://github.com/CDUTAKL/drawio-skills/commit/7bd45f6638a6d7575b5b4b0ab19ec7ba43095211) in [skills.lock.json](skills.lock.json).
+The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The paired 3.0.0 candidate is pinned to [the drawing repository](https://github.com/CDUTAKL/drawio-skills/commit/e2b273201ad3914e52b7183f30d8ce8cbdb69b94) in [skills.lock.json](skills.lock.json).
 
 ## Install Skills On A New Computer
 

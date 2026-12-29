@@ -15,6 +15,8 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Pt
 
 from pptx_mx import mx, pages, xml
+from pptx_checks import WIDTH, slide_bounds
+from pptx_curve import native_curve, segments as curve_segments
 from pptx_svg import INHERIT, length, marker_geometry, paths, style, text_runs, transform
 
 ARROWS = {'block':'triangle', 'blockThin':'triangle', 'classic':'stealth', 'classicThin':'stealth',
@@ -53,11 +55,22 @@ def write_run(paragraph, text, attrs, size, offset, unit, script_scale):
         properties.set('baseline', str(round(100000*offset/effective)))
 
 
-def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale):
+def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale, *, diagnostics=None, labels=None):
     runs = list(text_runs(element, attrs))
     value = ''.join(run[0] for run in runs)
     if not value:
         return
+    obj = attrs.get('id') or attrs.get('mx-label-source') or element.getroottree().getpath(element)
+    # 只检查真正产生可见文字的片段。组、父文字和 tspan 上继承到的字族、字号
+    # 同样有效。工作稿仍可打开编辑，但不可把本地默认 Arial/16 当作原图依据。
+    missing = sorted({key for text,own,_,_ in runs if text.strip()
+                      for key in ('font-family','font-size') if not own.get(key,'').strip()})
+    if missing:
+        detail = dict(object=obj,missing=missing,anchor=[x,y],reason='Unspecified SVG typography')
+        if diagnostics is not None:
+            diagnostics.append(detail)
+        warnings.warn(f'Unspecified {", ".join(missing)} on {obj} at ({x:g}, {y:g}). '
+                      'Declare the font explicitly or inherit it before automatic acceptance.', stacklevel=2)
     size = length(attrs.get('font-size', 16), 16)
     anchor = attrs.get('text-anchor','start')
     width = max(1.1, sum(1.03 if ord(ch)>255 else .66 for ch in value)+.4)*size
@@ -82,6 +95,16 @@ def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale):
     paragraph.alignment = {'middle':PP_ALIGN.CENTER,'start':PP_ALIGN.LEFT,'end':PP_ALIGN.RIGHT}[anchor]
     for text, own, z, offset in runs:
         write_run(paragraph, text, own, z, offset, unit, script_scale)
+    if labels is not None and value.strip():
+        # 检测基准来自源 SVG，记录一次后保持不动。不能随着候选文字移动校验框，
+        # 也不能把为 LibreOffice 反补过的字号当作源字号。
+        labels.append(dict(id=f'T{len(labels)+1:03}',object=obj,shape=shape.shape_id,angle=angle,
+                           anchor=[X(x),Y(y)],align=anchor,text=value,
+                           runs=[dict(text=text,size=unit(z),shift=unit(offset),
+                                      family=own.get('font-family','').split(',')[0].strip(" '\""),
+                                      bold=own.get('font-weight') in ('700','600','800','900','bold'),
+                                      italic=own.get('font-style') in ('italic','oblique'))
+                                 for text,own,z,offset in runs]))
 
 
 def add_page(prs, root, libreoffice):
@@ -96,11 +119,10 @@ def add_page(prs, root, libreoffice):
     left = (prs.slide_width-w*scale)/2
     top = (prs.slide_height-h*scale)/2
     if libreoffice:
-        emu = prs.slide_width/1920
-        left = ((1920-round(w*scale/emu))//2)*emu
-        top = ((1080-round(h*scale/emu))//2)*emu
-        scale_x = round(w*scale/emu)*emu/w
-        scale_y = round(h*scale/emu)*emu/h
+        emu = prs.slide_width/WIDTH
+        px,py,pw,ph = slide_bounds(w/h)
+        left,top = px*emu,py*emu
+        scale_x,scale_y = pw*emu/w,ph*emu/h
     def unit(n):
         return round(length(n)*scale)
     def X(x):
@@ -115,6 +137,9 @@ def add_page(prs, root, libreoffice):
         raise ValueError('Inline SVG styles before export')
     endpoints = []
     wires = []
+    curves = []
+    font_warnings = []
+    labels = []
     serial = 0
 
     def paint(shape, attrs, line=False):
@@ -198,6 +223,20 @@ def add_page(prs, root, libreoffice):
                     shape = freeform([(X(x),Y(y)) for x,y in contour],paint_style,close)
                     shape.name = 'marker-'+key
 
+    def curve(attrs,dx,dy):
+        raw = curve_segments(attrs)
+        parts = [tuple((X(x+dx),Y(y+dy)) for x,y in part) for part in raw]
+        if any(len(set(part))<2 for part in parts) or length(attrs.get('stroke-width',1))<=0:
+            raise ValueError('Bézier stroke or segment is too small')
+        shape = native_curve(shapes,parts)
+        paint(shape,attrs)
+        key = f'C{len(curves)+1:03}'
+        shape.name = attrs.get('id',key)
+        curves.append({'id':key,'object':shape.name,'parts':parts})
+        for side,part in (('start',parts[0]),('end',parts[-1][::-1])):
+            target = next(p for p in part if p != part[0])
+            endpoints.append(dict(line=key,object=shape.name,side=side,point=part[0],toward=target))
+
     def draw(element, inherited, dx=0, dy=0, seen=()):
         if not isinstance(element.tag,str):
             return
@@ -228,7 +267,8 @@ def add_page(prs, root, libreoffice):
             draw(definitions[href[1:]],child_props,x,y,seen+(href,))
             return
         if kind == 'text':
-            write_text(shapes,element,attrs,x,y,angle,X,Y,unit,script_scale)
+            write_text(shapes,element,attrs,x,y,angle,X,Y,unit,script_scale,
+                       diagnostics=font_warnings,labels=labels)
             return
         if kind in ('rect','circle','ellipse'):
             if kind != 'rect':
@@ -245,6 +285,13 @@ def add_page(prs, root, libreoffice):
             if preset == MSO_SHAPE.ROUNDED_RECTANGLE:
                 shape.adjustments[0] = min(.5,radius/min(width,height))
             paint(shape,attrs)
+            return
+        if kind=='path' and re.search('[AaCcQqSsTt]',attrs.get('d','')):
+            try:
+                curve(attrs,dx,dy)
+            except (ValueError,IndexError,AssertionError) as exc:
+                obj = attrs.get('id') or element.getroottree().getpath(element)
+                raise ValueError(f'SVG path {obj}: {exc}') from exc
             return
         contours = paths(kind,attrs)
         if not contours and any(attrs.get('marker-'+pos,'none')!='none' for pos in ('start','end')):
@@ -277,7 +324,8 @@ def add_page(prs, root, libreoffice):
         obj.shadow.inherit = False
         for ref in obj._element.xpath('./p:style/a:effectRef'):
             ref.set('idx','0')
-    return {'endpoints':endpoints, 'wires':wires, 'aspect':w/h, 'objects':len(shapes)}
+    return {'endpoints':endpoints, 'wires':wires, 'aspect':w/h, 'objects':len(shapes),
+            'fontWarnings':font_warnings, 'curves':curves, 'labels':labels}
 
 
 def export(files, out, *, libreoffice=False):
@@ -289,7 +337,10 @@ def export(files, out, *, libreoffice=False):
         source = Path(file)
         diagrams = list(pages(xml(source.read_bytes())))
         for number, root in enumerate(diagrams, 1):
-            record = add_page(prs,root,libreoffice)
+            try:
+                record = add_page(prs,root,libreoffice)
+            except ValueError as exc:
+                raise ValueError(f'{source.name} page {number}: {exc}') from exc
             suffix = f'.p{number}.png' if len(diagrams)>1 else '.png'
             record.update(source=source.name, page=number, reference=source.with_suffix(suffix))
             manifest.append(record)

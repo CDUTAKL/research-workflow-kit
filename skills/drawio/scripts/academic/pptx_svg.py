@@ -10,7 +10,7 @@ from lxml import etree as ET
 INHERIT = {
     'stroke', 'stroke-width', 'fill', 'stroke-dasharray', 'stroke-linejoin', 'text-anchor',
     'font-size', 'font-family', 'font-weight', 'font-style', 'marker-start',
-    'marker-mid', 'marker-end',
+    'marker-mid', 'marker-end', 'stroke-linecap',
 }
 
 
@@ -26,6 +26,9 @@ def style(element, inherited):
     for key in ('clip-path', 'mask', 'filter', 'marker', 'marker-mid'):
         if local.get(key, 'none') != 'none':
             raise ValueError(f'Unsupported SVG {key}, expand it before export')
+    for key in ('font-family','font-size'):
+        if local.get(key) == 'inherit':
+            local.pop(key)
     return {**inherited, **local}
 
 

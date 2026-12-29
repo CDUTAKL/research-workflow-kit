@@ -1,10 +1,13 @@
 """Offline tests for text calibration, independent of any thesis or private font."""
+import json
 import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from lxml import etree as ET
+from PIL import Image
 from pptx import Presentation
 from pptx.util import Pt
 
@@ -12,6 +15,39 @@ import calibrate_type as cal
 
 
 class Typography(unittest.TestCase):
+    def test_plain_label_reuses_one_verified_render(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            out=root/'results'
+            out.mkdir()
+            src=root/'input.svg'
+            src.write_text('<svg viewBox="0 0 960 720"><text>Title</text></svg>',encoding='utf8')
+            Image.new('RGB',(960,720),'white').save(src.with_suffix('.png'))
+            src.with_suffix('.drawio').write_text(
+                '<mxfile><mxGraphModel pageWidth="960" pageHeight="720"><mxCell id="2" parent="1" '
+                'style="text;" value="Title"><mxGeometry x="0" y="0" width="90" height="32"/>'
+                '</mxCell></mxGraphModel></mxfile>',encoding='utf8')
+            deck=Presentation()
+            slide=deck.slides.add_slide(deck.slide_layouts[6])
+            slide.shapes.add_textbox(0,0,500000,360000).text='Title'
+            deck.save(src.with_suffix('.pptx'))
+            row=dict(index=0,kind='text',text='Title',face='Arial',size=15,
+                     box=[0,0,90,32],parts=[dict(text='Title',box=[0,0,90,32])])
+            def render(dest,scale,ref):
+                for engine in cal.ENGINES:
+                    Image.fromarray(ref).save(dest.parent/f'input-{engine}.png')
+                (dest.parent/'input-ppt.pdf').write_bytes(b'pdf-fixture')
+                return {k:ref for k in cal.ENGINES},dict(ppt_fonts=['Arial'])
+            with patch.object(cal,'measure',return_value=[row]),patch.object(cal,'render',side_effect=render) as r:
+                cal.run(src,out,None)
+            self.assertEqual(r.call_count,1)
+            report=json.loads((out/'input.json').read_text(encoding='utf8'))
+            self.assertEqual(report['counts'],dict(draw=1,ppt=1))
+            self.assertEqual([s['stage'] for s in report['reused']],['proposal','verification'])
+            self.assertEqual((out/'input.pptx').read_bytes(),src.with_suffix('.pptx').read_bytes())
+            self.assertFalse((out/'round1').exists())
+            self.assertFalse((out/'check0').exists())
+
     def test_segments_preserve_symbols(self):
         for text in ['节点 A-15 与 24 h', '流量 12 × 4', '时段 08:15–10:15（本地）']:
             self.assertEqual(''.join(cal.tokens(text)), ''.join(text.split()))
