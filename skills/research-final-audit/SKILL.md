@@ -11,6 +11,7 @@ Use this skill as the last quality gate before submission or defense. It checks 
 
 - Treat unsupported claims as blockers.
 - Verify every quantitative claim against raw result artifacts when files are available.
+- Check one evidence chain per claim or figure. For paired metrics require the relevant file digests to agree with the independent frozen record. For template figures use the `--check-evidence` command in `$research-paper-figures` and verify the producer, source and final layout separately. Record a distinct audit key per result. Changed data, protocol, producer or exports reopen that result and its dependants. A draft, an unverified protocol declaration or a restricted locator alone cannot close a check.
 - Treat unverifiable references as blockers until checked.
 - Treat missing data availability for core data-backed claims as a blocker.
 - Apply `evidence-promotion-policy.md` before promoting `SEC-*`, `CLM-*`, `EXP-*`, `DATA-*`, or `FIG-*` records to final evidence.

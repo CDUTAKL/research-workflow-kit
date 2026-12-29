@@ -1306,7 +1306,7 @@ class EvcsStage5Tests(unittest.TestCase):
             )
 
             self.assertIn("wrote EXP-103 training outputs", result.stdout)
-            self.assertIn("[no_graph] epoch 1/1", result.stdout)
+            self.assertRegex(result.stdout, r"\[no_graph\] \[#+\] 100\.0% 01/01 .*train=.+ val=.+")
             for name in (
                 "metrics.json",
                 "baseline_metrics.csv",
@@ -1326,7 +1326,7 @@ class EvcsStage5Tests(unittest.TestCase):
             ):
                 self.assertTrue((out / name).exists(), name)
             log_text = (out / "logs" / "train.log").read_text(encoding="utf-8")
-            self.assertIn("[event_graph_dynamic] epoch 1/1", log_text)
+            self.assertRegex(log_text, r"\[event_graph_dynamic\] \[#+\] 100\.0% 01/01 .*train=.+ val=.+")
 
     def test_exp102_baseline_runner_writes_metrics_predictions_and_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:

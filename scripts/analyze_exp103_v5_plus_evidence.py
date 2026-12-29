@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
-
 """分析 EXP-103 V5 Plus 的全量 paired prediction evidence。
 
 这个脚本只读取已经固定的 `predictions_full/test_*.csv.gz` 文件，不训练模型、
@@ -8,6 +6,7 @@ from __future__ import annotations
 转换为 paired delta、bootstrap CI 和 event/stable 分层表，从而支撑论文里的
 稳健性判断。
 """
+from __future__ import annotations
 
 import argparse
 from pathlib import Path
@@ -15,7 +14,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
 
 KEY_COLUMNS = ["seed", "split", "origin_index", "node_id", "horizon_step"]
 PREDICTION_COLUMNS = [
@@ -219,7 +217,7 @@ def _delta_or_nan(metrics: dict[str, float], behavior_metrics: dict[str, float],
 
 def _write_decision_summary(path: Path, primary: str, ci_rows: list[dict[str, Any]], event_rows: list[dict[str, Any]]) -> None:
     lines = [
-        f"# EXP-103 V5 Plus Decision Summary",
+        "# EXP-103 V5 Plus Decision Summary",
         "",
         f"Primary baseline: `{primary}`",
         "",

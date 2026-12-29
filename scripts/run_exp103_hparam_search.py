@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
-
 """EXP-103 小规模超参搜索编排器。
 
 脚本的定位是“可复现的批量实验生成器”，而不是自动调参黑箱：
@@ -11,6 +9,7 @@ from __future__ import annotations
 
 这样做可以把“某个参数为什么被采用”的证据留在 CSV 和 command log 中，便于论文审计。
 """
+from __future__ import annotations
 
 import argparse
 import csv

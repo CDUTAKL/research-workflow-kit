@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import re
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,20 +42,45 @@ def load_store(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {"schema_version": 1, "audits": []}
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("schema_version") != 1 or not isinstance(data.get("audits"), list):
+    if not isinstance(data, dict) or data.get("schema_version") != 1 or not isinstance(data.get("audits"), list):
         raise ValueError(f"Unsupported audit freshness record: {path}")
+    # 空清单无法证明复核过任何输入。旧记录被截断或条目格式损坏时也必须停止。
+    for entry in data["audits"]:
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(key), str) and entry[key] for key in ("audit_key", "audit_id", "tier", "result")
+        ):
+            raise ValueError("Incomplete audit identity")
+        if entry["tier"] not in VALID_TIERS or entry["result"] not in VALID_RESULTS:
+            raise ValueError("Invalid audit status")
+        inputs = entry.get("inputs")
+        if not isinstance(inputs, list) or not inputs:
+            raise ValueError("Empty audit inputs")
+        for item in inputs:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not item["path"]:
+                raise ValueError("Missing audit input path")
+            if item.get("state") == "present":
+                if not re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))):
+                    raise ValueError("Invalid audit SHA-256")
+            elif item.get("state") not in {"missing", "not_a_file"} or entry["result"] in {"pass", "pass_with_notes"}:
+                raise ValueError("Invalid input state for recorded audit")
     return data
 
 
 def write_store(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def snapshot_input(root: Path, relative: str) -> dict[str, Any]:
     path = inside_root(root, relative)
+    if path == inside_root(root, STORE_RELATIVE.as_posix()):
+        raise ValueError('The audit log cannot serve as its own input')
     item: dict[str, Any] = {"path": Path(relative).as_posix()}
     if not path.exists():
         item.update({"state": "missing", "sha256": None, "size_bytes": None})
@@ -86,7 +112,7 @@ def record_audit(root: Path, args: argparse.Namespace) -> int:
         "inputs": inputs,
         "notes": args.notes or "",
     }
-    store_path = root / STORE_RELATIVE
+    store_path = inside_root(root, STORE_RELATIVE.as_posix())
     store = load_store(store_path)
     store["audits"].append(entry)
     write_store(store_path, store)
@@ -101,7 +127,7 @@ def record_audit(root: Path, args: argparse.Namespace) -> int:
 def check_audit(root: Path, args: argparse.Namespace) -> int:
     if not AUDIT_KEY_RE.fullmatch(args.audit_key):
         raise ValueError("audit-key may contain letters, digits, dot, underscore, and hyphen only")
-    store_path = root / STORE_RELATIVE
+    store_path = inside_root(root, STORE_RELATIVE.as_posix())
     store = load_store(store_path)
     matches = [
         entry for entry in store["audits"]

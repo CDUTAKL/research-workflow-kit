@@ -4,7 +4,7 @@ Use this file to record plugin-assisted checks. Keep entries short and link back
 
 | Review ID | Date | Stage | Plugin | Trigger | Required | Result | Record Path | Notes |
 |---|---|---|---|---|---|---|---|---|
-| TBD | TBD | 5/TBD | Codex Security | dashboard/api/remote/ci/TBD | yes/no/TBD | pending | `plugin-gate-policy.md` |  |
+| KIT-01 | 2026-12-30 | 5 | Codex Security | local install and CI | yes | reviewed | `tests/test_install_skills.py` | Checked lock drift, installed versions, duplicate discovery, blocked paths, backups and partial rollback. Require independent PR review. |
 
 ## Notes
 

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """汇总 EXP-103 多 seed 证据表。
 
 这个脚本只读取每个正式 run 目录中的机器可读 CSV，不重新计算预测结果。
@@ -13,6 +11,7 @@ from __future__ import annotations
 `EXP-103-v5-42-5090` 和 `EXP-103-v5-final-full-42-5090` 都是合法形式。
 因此 seed 解析必须从目录名里找“夹在连字符之间的整数”，而不能只匹配早期短格式。
 """
+from __future__ import annotations
 
 import argparse
 import re
@@ -20,7 +19,6 @@ from pathlib import Path
 
 import pandas as pd
 from pandas.errors import EmptyDataError
-
 
 TABLES = [
     "primary_metric_summary.csv",

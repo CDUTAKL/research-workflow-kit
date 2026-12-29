@@ -37,10 +37,12 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 ```
 
-Install or refresh local Codex skills with:
+Use an isolated CODEX_HOME for tests. Stage a normal install with the following commands. Review the README before any explicit upgrade.
 
 ```bash
-.venv/bin/python install_skills.py --overwrite
+.venv/bin/python install_skills.py --dry-run
+.venv/bin/python install_skills.py
+.venv/bin/python install_skills.py --check
 ```
 
 The web dashboard uses the lightweight `dashboard-web/` app. It should open to the Chinese daily workspace first, with lower-frequency views in tabs. Interactive evidence graph and section citation heatmap views must remain backed by generated JSON from Markdown source records.
@@ -67,9 +69,9 @@ Run the smallest relevant subset while developing, and run the full set before m
 
 ```bash
 .venv/bin/python -m py_compile scripts/*.py
-.venv/bin/python -m ruff check scripts tests init_research_workflow.py install_skills.py
-.venv/bin/python -m unittest tests.test_research_workflow_scripts -v
-.venv/bin/python -m coverage run -m unittest tests.test_research_workflow_scripts -v
+.venv/bin/python -m ruff check scripts tests tools init_research_workflow.py install_skills.py
+.venv/bin/python -m unittest discover -s tests -t . -v
+.venv/bin/python -m coverage run -m unittest discover -s tests -t . -v
 .venv/bin/python -m coverage combine
 .venv/bin/python -m coverage report --fail-under=60
 .venv/bin/python scripts/audit_skills.py
@@ -112,7 +114,7 @@ Do not commit:
 - external reference repositories cloned under `external-skill-candidates/`.
 - generated handoff packages under `handoff-packages/`.
 
-When a change touches skills, update installed skills only after repository tests pass, then run `scripts/audit_skills.py` again.
+When a change touches skills, validate the reviewed lock, install into a temporary CODEX_HOME after tests pass, then rerun `scripts/audit_skills.py`. Only change a user profile on request.
 
 ## Change Discipline
 

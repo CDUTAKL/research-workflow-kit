@@ -35,6 +35,19 @@ def region(im, box):
     return im.crop(box)
 
 
+REPLICATE_LIMIT = .035
+
+
+def active_error(reference, candidate, box):
+    """相同画布、相同区域的 RGB 差异。空白对空白不能证明有内容通过了检查。"""
+    import numpy as np
+    if reference.size != candidate.size:
+        raise ValueError('Render size mismatch')
+    a,b = [np.asarray(region(i,box),dtype=np.int16) for i in (reference,candidate)]
+    active = (a.min(2)<245)|(b.min(2)<245)
+    return float(abs(a-b)[active].mean()/255) if active.any() else None
+
+
 def ink(im, item):
     import numpy as np
     from PIL import ImageColor
@@ -135,10 +148,8 @@ def check(kind, spec, mode, base, emit):
                 continue
             im = im.resize(ref.size)
             for box in [[0,0,*ref.size],*spec.get('boxes',[])]:
-                a,b = [np.asarray(region(i,box),dtype=np.int16) for i in (ref,im)]
-                active = (a.min(2)<245)|(b.min(2)<245)
-                error = float(abs(a-b)[active].mean()/255) if active.any() else None
-                limit = spec.get('maxError',.035 if mode=='replicate' else .05)
+                error = active_error(ref,im,box)
+                limit = spec.get('maxError',REPLICATE_LIMIT if mode=='replicate' else .05)
                 emit(target.name+str(box),error is not None and error<=limit,error=error,limit=limit)
     else:
         import numpy as np

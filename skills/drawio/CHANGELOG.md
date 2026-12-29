@@ -1,5 +1,19 @@
 # Changelog — drawio base skill
 
+## 3.0.0 (candidate)
+
+- Preserve SVG runs, translated groups, simple marker geometry, draw.io pages and edge labels as native slide objects.
+- Require active RGB error at or below 0.035 on each full slide and connector endpoint. Failed review rounds remain diagnostic files and cannot become selected files.
+- Document unsupported conversions and verify positive and negative examples. Native export remains an optional Python workflow.
+
+## 2.9.1 (2026-12-26)
+
+- Set `DRAWIO_DISABLE_DESKTOP=1` to test the SVG fallback even on hosts with Desktop installed. Normal discovery remains unchanged.
+
+## 2.9.0 (2026-12-26)
+
+- Add `scripts/academic/calibrate_type.py` for matched single-page SVG, PNG, draw.io and PPTX sources. Save reference anchors, test per-renderer adjustments, roll back local regressions and report font and glyph warnings.
+
 ## 2.8.0 (2026-08-24)
 
 ### Local image assets

@@ -1,9 +1,9 @@
 ---
 name: drawio
-version: "2.8.1"
-description: "Create, edit, replicate, import, and export draw.io diagrams with an offline YAML-first workflow: architecture, network topologies, flowcharts, UML/ER, org charts, Mermaid/CSV conversion, existing .drawio bundles, style presets, themes, and non-publication formula diagrams. For publication figures (paper, thesis, IEEE, camera-ready) use drawio-academic-skills instead."
+version: "3.0.0"
+description: "Use when creating, editing, replicating, importing, or exporting draw.io diagrams with offline YAML for architecture, network topologies, flowcharts, UML/ER, org charts, Mermaid/CSV conversion, existing .drawio bundles, style presets, themes, and non-publication formula diagrams. For publication figures (paper, thesis, IEEE, camera-ready) use drawio-academic-skills."
 license: MIT
-homepage: https://github.com/bahayonghang/drawio-skills
+homepage: https://github.com/CDUTAKL/drawio-skills
 compatibility: "Node 20+ for the YAML/CLI workflow. draw.io Desktop produces the default 300dpi PNG (plus PDF/JPG or embedded .drawio.svg); without it, image exports fall back to a standalone SVG. No MCP server is required for offline authoring; the optional live-refinement backend needs a browser/MCP provider."
 platforms: [macos, linux, windows]
 metadata:
@@ -60,7 +60,7 @@ Choose the route first, then load only that route's references. All paths below 
 - `architecture` — system/software architecture, microservice or cloud-service maps with role-based color coding, plus AI agent / RAG / memory diagrams（架构、微服务、云架构、agent、RAG、记忆、multi-agent、工具调用；非拓扑、非论文）→ `workflows/create.md`, `docs/architecture-diagrams.md`, `docs/agent-diagrams.md`, `docs/design-system/README.md`
 - `edit` — modify an existing sidecar bundle or imported `.drawio` → `workflows/edit.md`, `docs/migration-readiness.md`
 - `replicate` — redraw an uploaded image, screenshot, SVG, or reference diagram → `workflows/replicate.md`, `docs/design-system/README.md`, `docs/design-system/specification.md`, `docs/design-system/color-guide.md`
-- `palette` — palette, colorblind safety, grayscale/black-and-white printing, or multi-category distinction → `docs/design-system/color-guide.md`, `docs/design-system/themes.md`, `docs/design-system/specification.md`, `examples/palettes/README.md`
+- `palette` — palette, colorblind safety, grayscale/black-and-white printing, or multi-category distinction → `docs/design-system/color-guide.md`, `docs/design-system/themes.md`, `docs/design-system/specification.md`, `references/examples/palettes/README.md`
 - `math-formula` — formulas, equations, LaTeX, AsciiMath, MathJax, or Chinese formula keywords → `docs/math-typesetting.md`, `docs/design-system/formulas.md`
 - `stencil-heavy` — cloud, AI brand, SysML, BPMN, network gear, or exact draw.io shape work → `docs/stencil-library-guide.md`, `docs/upstream-capability-compatibility.md`, `official/xml-reference.md`, `official/style-reference.md`
 - `network-topology` — network topology, VLAN / subnet / gateway, campus / data-center / cloud network maps（拓扑、子网、网关、VLAN）→ `docs/ieee-network-diagrams.md`, `docs/stencil-library-guide.md`, `official/xml-reference.md`
@@ -161,3 +161,22 @@ If validation fails, fix the YAML or imported XML and rerun; if an optional expo
 ## Completion Report
 
 End with a concise report: deliverables written with paths; the intermediate work directory when sidecars or diagnostics were generated; validation and export commands run; the exported artifact used for visual verification (or why none); the visual review record and unresolved blockers when rework was requested; the selected palette and its colorblind/grayscale safety flags when `meta.palette` is present; unavailable optional exports or live-refinement providers; any remaining manual visual checks.
+
+## Editable PowerPoint export
+
+For 可编辑PPT、在PPT里修改论文图、PowerPoint or PPTX editing, use the approved source revision. Keep the original files. Run the following from this skill directory. The first command creates an unchecked working deck. The second creates a new deck, renders each slide in LibreOffice and checks it against the approved PNGs.
+
+```sh
+python3 scripts/academic/editable_pptx.py working.pptx figure.svg other.drawio
+python3 scripts/academic/pptx_loop.py new-review figure.svg other.drawio
+```
+
+Read [native PPTX export and acceptance](references/docs/editable-pptx.md) for dependencies, supported geometry and limits. Use one reference per page, such as `figure.png` or `other.p1.png` and `other.p2.png`. Preserve ordinary text, superscript and subscript runs, translated groups, straight connectors and both arrow ends. For special stencils, implicit routes, HTML math, clipping or curves, prepare editable geometry first. Never flatten a slide into a picture.
+
+### Rendered PPTX QA v3
+
+Read `qa.json`. A failed page or endpoint blocks that candidate. Never deliver a diagnostic round as an accepted file. Inspect the selected PDF and reopen the matching PPTX on the intended platform. Check fonts, script offsets, shadows, colorbars, edge labels and arrow directions. Retain the PNG crops used to check branches and compact formulas. Disclose the renderer, missing checks and differences. The normalized RGB difference is not a percent fidelity score.
+
+### Calibrating native text against an approved PNG
+
+For matched single-page SVG, PNG, draw.io and PPTX sources with mixed-script labels, detached super/subscripts or math font drift, use `scripts/academic/calibrate_type.py` after creating the editable pair. Follow [the academic calibration guide](../drawio-academic-skills/references/docs/editable-type-calibration.md) when the sibling is installed. Start with `--measure-only`, inspect the target list, then run with `--measurements` into another fresh directory. Keep both renderers' final exports and per-label reports. Do not apply positions from one renderer to the other.

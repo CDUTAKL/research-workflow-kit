@@ -6,7 +6,6 @@ import re
 import sys
 from pathlib import Path
 
-
 CRITERIA = {
     "BR-01": ("Topic significance and problem definition", 5),
     "BR-02": ("Research questions, scope, and title alignment", 5),

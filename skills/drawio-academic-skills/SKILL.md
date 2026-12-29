@@ -1,9 +1,9 @@
 ---
 name: drawio-academic-skills
-version: "2.8.1"
-description: "Publication-figure overlay for draw.io. Use instead of drawio whenever the diagram is for a paper, thesis, dissertation, journal, conference, IEEE/ACM submission, manuscript, camera-ready, Word/LaTeX figure, or other publication. Applies venue, figure-type, color, caption/legend, formula, and paper-readability gates for architecture, workflow, roadmap, network-topology, and replicated paper figures."
+version: "3.0.0"
+description: "Use when creating, editing, or replicating a draw.io diagram for a paper, thesis, dissertation, journal, conference, IEEE/ACM submission, manuscript, camera-ready, Word/LaTeX figure, or other publication. Prefer it to drawio. Check venue, figure type, colors, captions, legends, formulas, and print readability for architecture, workflow, roadmap, network-topology, and paper replicas."
 license: MIT
-homepage: https://github.com/bahayonghang/drawio-skills
+homepage: https://github.com/CDUTAKL/drawio-skills
 compatibility: "Requires sibling ../drawio in the same skills directory. Node 20+ is required for the shared YAML/CLI workflow. draw.io Desktop produces the default 300dpi PNG (plus PDF/JPG or embedded .drawio.svg); without it, image exports fall back to a standalone SVG. No MCP server is required."
 platforms: [macos, linux, windows]
 metadata:
@@ -191,3 +191,22 @@ Do not claim completion until:
 ## Completion Report
 
 End with a concise report: deliverables with paths; intermediate work directory when sidecars were generated; sibling base CLI commands run; the selected palette, its colorblind/grayscale safety flags, and any print-gate downgrade; unavailable Desktop exports and the fallback provided; remaining venue-specific manual checks.
+
+## Editable PowerPoint export
+
+For 可编辑PPT、在PPT里修改论文图、PowerPoint or PPTX editing, use the approved source revision. Keep the original files. Run the following from this skill directory. The first command creates an unchecked working deck. The second creates a new deck, renders each slide in LibreOffice and checks it against the approved PNGs.
+
+```sh
+python3 ../drawio/scripts/academic/editable_pptx.py working.pptx figure.svg other.drawio
+python3 ../drawio/scripts/academic/pptx_loop.py new-review figure.svg other.drawio
+```
+
+Read [native PPTX export and acceptance](../drawio/references/docs/editable-pptx.md) for dependencies, supported geometry and limits. Use one reference per page, such as `figure.png` or `other.p1.png` and `other.p2.png`. Preserve ordinary text, superscript and subscript runs, translated groups, straight connectors and both arrow ends. For special stencils, implicit routes, HTML math, clipping or curves, prepare editable geometry first. Never flatten a slide into a picture.
+
+### Rendered PPTX QA v3
+
+Read `qa.json`. A failed page or endpoint blocks that candidate. Never deliver a diagnostic round as an accepted file. Inspect the selected PDF and reopen the matching PPTX on the intended platform. Check fonts, script offsets, shadows, colorbars, edge labels and arrow directions. Retain the PNG crops used to check branches and compact formulas. Disclose the renderer, missing checks and differences. The normalized RGB difference is not a percent fidelity score.
+
+### Mixed-script and formula calibration
+
+For academic replication with editable draw.io and PPTX, check 中英文混排、公式上下标、字体回退 on final exports. For matched flat sources run [editable typography calibration](references/docs/editable-type-calibration.md) before delivery. Record expected mixed labels, paired bases and scripts, actual fonts and reference bounds before editing. Inspect coverage before interpreting aggregate scores. Measure with OpenCV, lock the anchors, compare native renderers separately, retain each better label, then export the selected documents again. Reopen and verify editability and typography. Flag skipped labels, glyph substitutions, line collisions and target platforms still needing visual review.

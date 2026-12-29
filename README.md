@@ -49,7 +49,7 @@ research-data-availability
 research-final-audit
 ```
 
-The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The bundled skill manifests currently identify both as version 2.4.0.
+The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The paired 3.0.0 candidate is pinned to [the drawing repository](https://github.com/CDUTAKL/drawio-skills/commit/2cf296139f4fc6be1d8f988347246d74e89e1209) in [skills.lock.json](skills.lock.json).
 
 ## Install Skills On A New Computer
 
@@ -59,7 +59,9 @@ The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both 
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python install_skills.py --overwrite
+.venv/bin/python install_skills.py --dry-run
+.venv/bin/python install_skills.py
+.venv/bin/python install_skills.py --check
 ```
 
 This installs the bundled research skills into `~/.codex/skills`. The repository
@@ -76,39 +78,34 @@ test -f ~/.codex/skills/drawio/SKILL.md
 test -f ~/.codex/skills/drawio-academic-skills/SKILL.md
 ```
 
-### macOS / Linux Manual Copy
-
-```bash
-mkdir -p ~/.codex/skills
-cp -R skills/* ~/.codex/skills/
-```
-
-Use the installer above when possible because it copies each skill directory
-including internal `references/`, `scripts/`, `examples/`, `presets/`, and
-assets.
-
 ### Windows PowerShell
 
 ```powershell
-New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.codex\skills"
-Copy-Item -Recurse -Force .\skills\* "$env:USERPROFILE\.codex\skills\"
+py -3.12 install_skills.py --dry-run
+py -3.12 install_skills.py
+py -3.12 install_skills.py --check
 ```
+
+### Updating safely
+
+- The target is `$CODEX_HOME/skills`, defaulting to `~/.codex/skills`. Use `--skills-dir` to test a separate profile. A normal install skips existing skills. A dry run never writes anything.
+- Before an upgrade, inspect `python install_skills.py --overwrite --dry-run`. Only an unchanged prior tree listed in the lock can be replaced. Run with `--overwrite` after review. Newer drawing versions, mixed pairs, duplicate entry points or unknown edits stop the transaction. A full previous tree is backed up next to the skills root. If an upgrade fails, the installer attempts to restore every changed tree and reports any incomplete recovery.
+- If skills came from a private bundle, update that bundle with its own installer. `--research-only` leaves both drawing skills alone. For a modified research skill, compare a fresh install under a separate `--skills-dir` and keep your local work.
+- `--check` returns 0 for the exact managed set, 1 for differences or missing project scripts, and 2 for a blocked or invalid operation. Untracked extras are preserved and reported. Caches and runtime dependencies are outside the source hash. Rebuild runtime dependencies after a version upgrade when needed.
+- Run `python install_skills.py --check --project "/path/to/project"` to check the project-side Python scripts referenced by the research skills. Initialize a new research project using the steps below.
+- For a reviewed upstream update, compare both drawing directories against an exact public Git revision, preserve the research kit's standalone npm manifest and documented extensions, and run `python tools/refresh_skill_lock.py --drawing-repo /path/to/drawio-skills --commit FULL_COMMIT_ID --remember-previous`. Replace the path and full commit ID with your verified checkout. Review the diff before committing the generated lock. Never refresh the lock to silence an unexpected file mismatch.
 
 ## Draw.io Skill Runtime
 
-The academic overlay uses the sibling `drawio` base skill. Node.js 20+ is required. After the repository installer copies the skills, install the base CLI dependencies:
+Node.js 20+ runs the shared CLI. Desktop exports and the optional Python PowerPoint workflow have separate dependencies. See the [editable export guide](skills/drawio/references/docs/editable-pptx.md). The research kit retains the standalone npm manifest and lockfile for its extra layout tools.
 
 ```bash
-npm ci --prefix ~/.codex/skills/drawio/scripts
+npm ci --ignore-scripts --prefix "${CODEX_HOME:-$HOME/.codex}/skills/drawio/scripts"
 ```
 
-On Windows PowerShell:
+## Evidence and publication
 
-```powershell
-Push-Location "$env:USERPROFILE\\.codex\\skills\\drawio\\scripts"
-npm ci
-Pop-Location
-```
+Use [the figure evidence guide](skills/research-paper-figures/references/result-evidence.md) for draft, final and single-figure validation. Recompute metrics using [the independent check](skills/research-results-analysis/references/independent-metric-recomputation.md). Revalidate an audit after edits with `scripts/audit_freshness.py`. A checksum confirms an artifact's identity. Review any transformations before accepting a scientific conclusion.
 
 ## Initialize A New Research Project
 
@@ -187,9 +184,9 @@ Before merging workflow changes, run:
 
 ```bash
 .venv/bin/python -m py_compile scripts/*.py
-.venv/bin/python -m ruff check scripts tests init_research_workflow.py install_skills.py
-.venv/bin/python -m unittest tests.test_research_workflow_scripts -v
-.venv/bin/python -m coverage run -m unittest tests.test_research_workflow_scripts -v
+.venv/bin/python -m ruff check scripts tests tools init_research_workflow.py install_skills.py
+.venv/bin/python -m unittest discover -s tests -t . -v
+.venv/bin/python -m coverage run -m unittest discover -s tests -t . -v
 .venv/bin/python -m coverage combine
 .venv/bin/python -m coverage report --fail-under=60
 .venv/bin/python scripts/audit_skills.py
