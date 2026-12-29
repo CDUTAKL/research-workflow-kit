@@ -258,10 +258,18 @@ def apply(root: Path, target: Path, prepared: InstallationPlan) -> None:
             check_snapshot(prepared, pending)
         except BaseException as exc:
             failures = []
+            recovery = None
             for dst, old in reversed(changed):
                 try:
-                    if dst.exists():
-                        os.replace(dst, stage / dst.name)
+                    if linked(target) or target.resolve() != prepared.destination:
+                        raise OSError("destination root changed during rollback")
+                    if dst.exists() or linked(dst):
+                        # A live editor or dependency installer may have written even to an
+                        # ignored file. Never put an exposed tree back under temporary cleanup.
+                        if recovery is None:
+                            recovery = Path(tempfile.mkdtemp(prefix="rwk-recovery-", dir=target.parent))
+                            print(f"interrupted install retained for review: {recovery}", file=sys.stderr)
+                        os.replace(dst, recovery / dst.name)
                     if old is not None:
                         os.replace(old, dst)
                 except OSError as error:

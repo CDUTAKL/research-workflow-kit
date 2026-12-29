@@ -83,3 +83,42 @@ class FreshnessTests(unittest.TestCase):
             self.cli("check", expected=2)
         self.store.write_text("[]", encoding="utf-8")
         self.cli("check", expected=2)
+
+    def affected(self, expected, *args):
+        proc = subprocess.run(
+            [sys.executable, audit.__file__, "--project", str(self.root), "affected", "--json", *args],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_only_latest_result_per_scope_and_tier_is_reused(self):
+        self.assertEqual(self.affected(1)["audits"], [])
+        self.record("issues_found")
+        self.record()
+        other = self.root / "plot.svg"
+        other.write_bytes(b"plot")
+        self.cli("record", "--tier", "quick", "--result", "pass", "--files", other.name)
+        self.assertEqual(len(self.affected(0)["audits"]), 2)
+        self.input.write_bytes(b"changed")
+        rows = {row["tier"]: row for row in self.affected(1)["audits"]}
+        self.assertEqual(rows["final"]["changed"], [self.input.name])
+        self.assertEqual(rows["quick"]["changed"], [])
+        self.assertEqual(len(self.affected(0, "--tier", "quick")["audits"]), 1)
+        self.record("no_go")
+        self.assertEqual(self.affected(2, "--tier", "final")["audits"][0]["result"], "no_go")
+
+    def test_parallel_auditors_keep_all_snapshots(self):
+        processes = [
+            subprocess.Popen(
+                [sys.executable, audit.__file__, "--project", str(self.root), "record", "--tier", "final",
+                 "--audit-key", f"OBS-{i}", "--result", "pass", "--files", self.input.name],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            for i in range(8)
+        ]
+        for process in processes:
+            output = process.communicate(timeout=30)
+            self.assertEqual(process.returncode, 0, output)
+        self.assertEqual({row["audit_key"] for row in self.affected(0)["audits"]}, {f"OBS-{i}" for i in range(8)})
+        self.assertEqual(list(self.store.parent.iterdir()), [self.store])

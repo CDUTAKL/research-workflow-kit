@@ -48,6 +48,14 @@ Use raw file bytes for file hashes. For the plot data digest, use SHA-256 over U
 
 Image plates require one local image per slot and a reviewed scale label or a disabled scale bar. Each source image is tracked. Demo data, unsupported panel types, dropped series and truncated layouts require correction. No synthetic stand-ins should enter a formal results figure.
 
+## Series and panel checks
+
+For `line_trend` and `threshold_curve`, supply a visible name for each series and one value per x coordinate. For repeated runs, supply one row per run with the same x coordinates. The curve shows the mean at each coordinate and the band shows one population standard deviation on either side. Explicit `errors` arrays on these curves are unsupported. Review this aggregation against the experiment protocol.
+
+Each series is drawn even when the palette is shorter than the series list. Before saving a final export, the renderer compares each curve's label, visibility and x/y coordinates with the specification. This covers standalone curves, trends in the regular grid, and trends or threshold curves in either asymmetric layout. Check the exported layout separately for overlapping curves, ambiguous shared legends and readability at manuscript size.
+
+Forest estimates and both interval limits must have one entry per label. Bar heights must match the categories or row labels. Use a standalone `grouped_bar` for multiple series. The compact bar panel accepts one series. If a previous renderer produced an incomplete export, regenerate it from the reviewed inputs and recheck the new manifest.
+
 ## Record the scientific decision separately
 
 After reviewing the transformation, final-size visual output and manuscript claim, record the actual decision with `scripts/audit_freshness.py`. Include every reviewed project-relative file. The following example assumes the reviewer approved the specific evidence for FIG-007.
@@ -64,4 +72,4 @@ Keep a trusted copy of the reviewed manifest with the project record. Per-file h
 
 ## Regression checks
 
-Run `python -m unittest tests.test_figure_evidence tests.test_recompute_prediction_metrics -v` in the kit. Tests create local temporary fixtures, including missing paths, mismatched values, unsupported files, blocked overwrites, restricted snapshots and independent changes to individual files.
+Run `python -m unittest tests.test_series_rendering tests.test_figure_evidence tests.test_recompute_prediction_metrics -v` in the kit. Tests create local temporary fixtures, including short palettes, deliberately dropped curves, mismatched rows, missing paths, unsupported files, blocked overwrites, restricted snapshots and independent changes to individual files.

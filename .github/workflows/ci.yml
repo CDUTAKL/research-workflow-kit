@@ -90,8 +90,19 @@ jobs:
           test ! -e "$CODEX_HOME/skills"
           python install_skills.py
           python install_skills.py --check --project /tmp/rwk-ci-smoke
+          python -I -B "$CODEX_HOME/skills/research-workflow-orchestrator/scripts/project_preflight.py" --project /tmp/rwk-ci-smoke
           python install_skills.py --overwrite
           python install_skills.py --check
+
+      - name: Check out the historical 2.8.1 skills as read-only test data
+        uses: actions/checkout@v5
+        with:
+          ref: 04d669bafae319b2958d1a18ca767eb58d157f3c
+          path: .ci-previous
+          sparse-checkout: skills
+          persist-credentials: false
+      - name: Verify real upgrades and byte-identical backups
+        run: python -B tools/check_skill_upgrade.py --previous-skills .ci-previous/skills
 
   cpu-models:
     name: CPU model and training contracts

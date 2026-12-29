@@ -133,6 +133,43 @@ class SkillInstallTests(unittest.TestCase):
             installer.apply(self.root, self.target, plan)
         self.assertEqual(before, installer.files(self.target))
 
+    def test_failed_upgrade_recovers_edits_to_already_swapped_tree(self):
+        self.previous()
+        before = installer.files(self.target)
+        original = os.replace
+
+        def edit_then_fail(src, dst):
+            if Path(src).parent.name.startswith(".rwk-stage-") and Path(dst).name == self.draw[1]:
+                # A live editor may save to the replacement while a sibling is being installed.
+                (self.target / self.draw[0] / "late.md").write_bytes(b"edited while installing")
+                raise OSError("second swap failed")
+            return original(src, dst)
+
+        with patch.object(os, "replace", side_effect=edit_then_fail):
+            self.assertEqual(self.cli("--overwrite"), 2)
+        self.assertEqual(before, installer.files(self.target))
+        copies = list(self.target.parent.glob("rwk-recovery-*/drawio/late.md"))
+        self.assertEqual(len(copies), 1)
+        self.assertEqual(copies[0].read_bytes(), b"edited while installing")
+        self.assertIn(str(copies[0].parents[1]), self.output.getvalue())
+
+    def test_failed_first_install_preserves_runtime_files_and_restores_absence(self):
+        original = installer.check_snapshot
+
+        def late_edit(prepared, updated=()):
+            if updated:
+                cache = self.target / self.draw[0] / "node_modules"
+                cache.mkdir()
+                (cache / "local").write_bytes(b"retained")
+                raise ValueError("late failure")
+            return original(prepared, updated)
+
+        with patch.object(installer, "check_snapshot", side_effect=late_edit):
+            self.assertEqual(self.cli(), 2)
+        self.assertEqual(list(self.target.iterdir()), [])
+        copies = list(self.target.parent.glob("rwk-recovery-*/drawio/node_modules/local"))
+        self.assertEqual([p.read_bytes() for p in copies], [b"retained"])
+
     def test_changed_source_mixed_versions_bad_evals_and_overlap_fail_closed(self):
         self.assertEqual(self.cli("--skills-dir", str(self.source)), 2)
         self.write(self.source, "drawio", "2.8.1")

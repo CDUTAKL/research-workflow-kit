@@ -14,6 +14,7 @@ from typing import Any
 
 FORMATS = {"svg", "pdf", "png", "eps", "jpg", "jpeg", "tif", "tiff"}
 PANELS = {"multi_panel", "asymmetric_hero"}
+CURVES = {"line_trend", "threshold_curve"}
 
 
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -135,10 +136,99 @@ def _check_values(data: dict[str, Any], issues: list[str]) -> None:
                     _check_values(item, issues)
 
 
+def _vector(values: Any, length: int | None = None) -> bool:
+    return (
+        isinstance(values, list)
+        and bool(values)
+        and (length is None or len(values) == length)
+        and all(not isinstance(value, (list, dict)) for value in values)
+    )
+
+
+def _check_dimensions(template: str, data: dict[str, Any], issues: list[str], prefix: str = "") -> None:
+    """Check lengths before sorting, zipping or broadcasting can hide a missing observation."""
+    # 哈希相同只能证明输入没有变化。先检查每组数据和坐标的对应关系，
+    # 避免排序截断森林图的尾行，或把一个柱高自动复制到多个类别。
+    series = data.get("series")
+    if template in CURVES | {"grouped_bar", "radar"}:
+        if not isinstance(series, list) or not series:
+            issues.append(f"{prefix}{template} requires a nonempty series list")
+            return
+    elif "series" in data:
+        issues.append(f"{prefix}{template} would ignore data.series")
+    if "groups" in data and template != "distribution":
+        issues.append(f"{prefix}{template} would ignore data.groups")
+    if "errors" in data and template not in {"log_bar", "ablation_barh"}:
+        issues.append(f"{prefix}{template} would ignore top-level errors")
+
+    if template in CURVES | {"scatter"}:
+        axis = "x"
+    elif template in {"grouped_bar", "log_bar"}:
+        axis = "categories"
+    elif template in {"forest", "radar", "ablation_barh"}:
+        axis = "labels"
+    else:
+        return
+    if not _vector(data.get(axis)):
+        issues.append(f"{prefix}{template} needs a nonempty {axis} vector")
+        return
+    count = len(data[axis])
+
+    def check_bars(item: dict[str, Any], where: str) -> None:
+        if not _vector(item.get("values"), count):
+            issues.append(f"{where} values must match {count} {axis}")
+        # Matplotlib 接受一个公共误差、每柱一个对称误差，或上下各一行。
+        errors = item.get("errors")
+        if isinstance(errors, list) and not (
+            _vector(errors, count) or (len(errors) == 2 and all(_vector(row, count) for row in errors))
+        ):
+            issues.append(f"{where} errors must match {count} {axis}")
+
+    if template == "forest":
+        for key in ("estimates", "ci_low", "ci_high"):
+            if not _vector(data.get(key), count):
+                issues.append(f"{prefix}forest {key} must match {count} labels")
+    elif template in {"log_bar", "ablation_barh"}:
+        check_bars(data, f"{prefix}{template}")
+    elif template == "scatter":
+        if not _vector(data.get("y"), count):
+            issues.append(f"{prefix}scatter y must match {count} x coordinates")
+    else:
+        for number, item in enumerate(series, start=1):
+            if not isinstance(item, dict):
+                continue  # _check_values records malformed series separately.
+            where = f"{prefix}{template} series {number}"
+            if template == "grouped_bar":
+                check_bars(item, where)
+                continue
+            if "errors" in item:
+                issues.append(f"{where} would ignore explicit errors")
+            if template in CURVES:
+                name = item.get("name")
+                if not isinstance(name, str) or not name.strip() or name.startswith("_"):
+                    issues.append(f"{where} needs a visible legend name")
+            values = item.get("values")
+            # 折线允许多次重复实验。每行代表一次实验，每列对应同一个 x。
+            if (
+                template in CURVES
+                and isinstance(values, list)
+                and values
+                and all(_vector(row, count) for row in values)
+            ):
+                continue
+            if not _vector(values, count):
+                issues.append(f"{where} values must match {count} {axis} entries per run")
+
+
 def _check_layout(spec: dict[str, Any], issues: list[str]) -> None:
     if spec["template"] not in PANELS:
         _check_values(spec.get("data", {}), issues)
+        _check_dimensions(spec["template"], spec.get("data", {}), issues)
+        if spec.get("panels"):
+            issues.append("standalone templates would ignore panels")
         return
+    if any(key in spec.get("data", {}) for key in ("series", "groups")):
+        issues.append("panel layouts would ignore top-level series or groups")
     asymmetric = spec["template"] == "asymmetric_hero" or spec.get("style", {}).get("layout") == "asymmetric"
     panels = spec.get("panels")
     if not isinstance(panels, list) or not 1 <= len(panels) <= (5 if asymmetric else 4):
@@ -157,7 +247,9 @@ def _check_layout(spec: dict[str, Any], issues: list[str]) -> None:
             issues.append(f"panel {number} is empty or unsupported in this layout")
             continue
         _check_values(panel["data"], issues)
-        if panel["template"] == "grouped_bar" and len(panel["data"].get("series", [])) != 1:
+        _check_dimensions(panel["template"], panel["data"], issues, f"panel {number} ")
+        series = panel["data"].get("series")
+        if panel["template"] == "grouped_bar" and isinstance(series, list) and len(series) != 1:
             issues.append(f"panel {number} grouped_bar would drop series, use a standalone grouped_bar")
 
 

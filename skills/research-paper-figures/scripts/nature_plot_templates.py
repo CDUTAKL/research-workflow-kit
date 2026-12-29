@@ -159,7 +159,8 @@ def annotate_bars(ax, bars, fmt: str = "{:.3g}", placement: str = "outside", ori
 
 def apply_hatches(containers, hatches: list[str] | None = None) -> None:
     hatches = hatches or ["/", "\\", ".", "x", "o", "+"]
-    for container, hatch in zip(containers, hatches):
+    for index, container in enumerate(containers):
+        hatch = hatches[index % len(hatches)]
         for patch in container:
             patch.set_hatch(hatch)
             patch.set_edgecolor(PALETTE["ink"])
@@ -223,6 +224,30 @@ def make_shared_legend(fig, axes, loc: str = "upper center", ncol: int | None = 
                 legend.remove()
 
 
+def place_panel_legends(fig, axes, style: dict[str, Any]) -> None:
+    """Keep dense keys clear of data and adjacent panels."""
+    if style.get("shared_legend"):
+        make_shared_legend(fig, axes, loc=style.get("legend_loc", "upper center"))
+        return
+    dense = [(i, ax) for i, ax in enumerate(axes) if ax.get_legend() and len(ax.lines) > 6]
+    if not dense:
+        return
+    # 多子图共享画布右侧留白。按面板分配纵向空间，图例过长时分列，
+    # 导出时 bbox_inches="tight" 会把画布外的图例一并纳入。
+    right = max(ax.get_position().x1 for ax in axes) + 0.02
+    top = max(ax.get_position().y1 for ax in axes)
+    slot = (top - min(ax.get_position().y0 for ax in axes)) / len(dense)
+    rows = max(1, int(fig.get_figheight() * 72 * slot / 11) - 2)
+    for position, (index, ax) in enumerate(dense):
+        handles, labels = ax.get_legend_handles_labels()
+        ax.get_legend().remove()
+        fig.legend(
+            handles, labels, fontsize=6, loc="center left", ncol=max(1, (len(labels) + rows - 1) // rows),
+            title=chr(ord("a") + index) if len(axes) > 1 else None, title_fontsize=7,
+            handlelength=3.6, bbox_to_anchor=(right, top - (position + 0.5) * slot),
+        )
+
+
 def finalize_figure(fig, out: Path, formats: list[str], dpi: int = 300) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     if any(getattr(ax, "name", "") == "polar" for ax in fig.axes):
@@ -279,27 +304,46 @@ def render_grouped_bar(spec: dict[str, Any]):
     return fig, [ax]
 
 
-def render_line_trend(spec: dict[str, Any]):
+def draw_line_series(ax, spec: dict[str, Any], *, compact: bool = False) -> None:
+    """Use the same series and repeated-run semantics in standalone and embedded charts."""
     data = spec["data"]
     x = np.asarray(data["x"], dtype=float)
     lines = data["series"]
     colors = choose_colors(spec, len(lines))
     style = spec.get("style", {})
-    fig, ax = plt.subplots(figsize=style.get("figsize", [7.2, 4.0]))
-    all_y = []
-    for line, color in zip(lines, colors):
+    # 只按数据系列遍历，颜色可以循环使用，绝不能因色板较短漏画后续数据。
+    # 同色曲线轮换线型，便于在默认色板或用户的短色板下区分多组结果。
+    uses: dict[str, int] = {}
+    patterns = ("-", "--", "-.", ":")
+    markers = ("o", "s", "^", "D", "v", "P", "X")
+    for index, line in enumerate(lines):
+        color = colors[index]
+        key = mpl.colors.to_hex(color)
+        cycle = uses.get(key, 0)
+        uses[key] = cycle + 1
         y = np.asarray(line["values"], dtype=float)
-        all_y.append(y.reshape(-1))
+        mean = y.mean(axis=0) if y.ndim == 2 else y
+        ax.plot(
+            x, mean, color=color, linestyle=patterns[cycle % len(patterns)],
+            lw=style.get("linewidth", 1.2 if compact else 1.8),
+            marker=style.get("marker", markers[(cycle // len(patterns)) % len(markers)]),
+            ms=style.get("markersize", 2.5 if compact else 4),
+            label=line["name"],
+        )
         if y.ndim == 2:
-            mean = y.mean(axis=0)
             std = y.std(axis=0)
-            ax.plot(x, mean, color=color, lw=style.get("linewidth", 1.8), marker=style.get("marker", "o"), ms=style.get("markersize", 4), label=line["name"])
             ax.fill_between(x, mean - std, mean + std, color=color, alpha=style.get("shadow_alpha", 0.16))
-        else:
-            ax.plot(x, y, color=color, lw=style.get("linewidth", 1.8), marker=style.get("marker", "o"), ms=style.get("markersize", 4), label=line["name"])
+
+
+def render_line_trend(spec: dict[str, Any]):
+    data = spec["data"]
+    style = spec.get("style", {})
+    fig, ax = plt.subplots(figsize=style.get("figsize", [7.2, 4.0]))
+    draw_line_series(ax, spec)
     ax.set_xlabel(style.get("xlabel", data.get("xlabel", "x")))
     ax.set_ylabel(style.get("ylabel", data.get("ylabel", "Value")))
     if style.get("tight_y", True):
+        all_y = [np.asarray(line["values"], dtype=float).ravel() for line in data["series"]]
         tighten_ylim(ax, np.concatenate(all_y), lower_zero=False)
     for ref in style.get("reference_lines", []):
         add_reference_line(ax, ref["value"], ref.get("label", ""), ref.get("axis", "y"))
@@ -308,14 +352,18 @@ def render_line_trend(spec: dict[str, Any]):
     return fig, [ax]
 
 
-def render_threshold_curve(spec: dict[str, Any]):
-    fig, axes = render_line_trend(spec)
-    ax = axes[0]
-    style = spec.get("style", {})
+def draw_selected_threshold(ax, spec: dict[str, Any]) -> None:
     best = spec.get("data", {}).get("best")
     if best:
         ax.scatter([best["x"]], [best["y"]], s=56, color=PALETTE["delta_up"], edgecolors="white", linewidths=0.7, zorder=5)
         ax.annotate(best.get("label", "selected"), xy=(best["x"], best["y"]), xytext=(best["x"], best["y"] + (ax.get_ylim()[1] - ax.get_ylim()[0]) * 0.08), ha="center", fontsize=7, arrowprops={"arrowstyle": "-|>", "lw": 0.8})
+
+
+def render_threshold_curve(spec: dict[str, Any]):
+    fig, axes = render_line_trend(spec)
+    ax = axes[0]
+    style = spec.get("style", {})
+    draw_selected_threshold(ax, spec)
     ax.set_xlabel(style.get("xlabel", spec.get("data", {}).get("xlabel", "Threshold")))
     return fig, axes
 
@@ -431,6 +479,8 @@ def render_forest(spec: dict[str, Any]):
     estimates = np.asarray(data["estimates"], dtype=float)
     lows = np.asarray(data["ci_low"], dtype=float)
     highs = np.asarray(data["ci_high"], dtype=float)
+    if any(values.shape != (len(labels),) for values in (estimates, lows, highs)):
+        raise ValueError("forest estimates and both interval limits must match labels before sorting")
     if spec.get("style", {}).get("sort"):
         order = np.argsort(estimates)
         if spec["style"].get("sort") == "desc":
@@ -580,8 +630,7 @@ def render_asymmetric_hero(spec: dict[str, Any]):
         ax.set_title(panel.get("title", ""), fontsize=9, loc="left")
         add_panel_label(ax, chr(ord("a") + idx))
         axes.append(ax)
-    if style.get("shared_legend"):
-        make_shared_legend(fig, axes, loc=style.get("legend_loc", "upper center"))
+    place_panel_legends(fig, axes, style)
     return fig, axes
 
 
@@ -607,24 +656,28 @@ def render_multi_panel(spec: dict[str, Any]):
         ax.set_title(panel.get("title", ""), fontsize=9)
         add_panel_label(ax, chr(ord("a") + idx))
         axes.append(ax)
+    place_panel_legends(fig, axes, style)
     return fig, axes
 
 
 def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
     data = spec["data"]
-    colors = choose_colors(spec, 8)
     if kind == "grouped_bar":
         categories = data["categories"]
-        values = np.asarray(data["series"][0]["values"], dtype=float)
-        ax.bar(np.arange(len(categories)), values, color=colors[: len(categories)], edgecolor=PALETTE["ink"], linewidth=0.6)
+        if len(data["series"]) != 1:
+            raise ValueError("compact grouped_bar requires one series, use a standalone grouped_bar for comparisons")
+        series = data["series"][0]
+        values = np.asarray(series["values"], dtype=float)
+        ax.bar(np.arange(len(categories)), values, yerr=series.get("errors"), color=choose_colors(spec, len(categories)), edgecolor=PALETTE["ink"], linewidth=0.6)
         ax.set_xticks(np.arange(len(categories)))
         ax.set_xticklabels(categories, rotation=30, ha="right", fontsize=7)
         ax.set_ylabel(data.get("ylabel", "Value"), fontsize=7)
-        tighten_ylim(ax, values)
-    elif kind == "line_trend":
-        x = np.asarray(data["x"], dtype=float)
-        for item, color in zip(data["series"], colors):
-            ax.plot(x, item["values"], color=color, lw=1.2, marker="o", ms=2.5, label=item["name"])
+        if "errors" not in series:
+            tighten_ylim(ax, values)
+    elif kind in figure_evidence.CURVES:
+        draw_line_series(ax, spec, compact=True)
+        if kind == "threshold_curve":
+            draw_selected_threshold(ax, spec)
         ax.legend(fontsize=6)
     elif kind == "heatmap":
         matrix = np.asarray(data["matrix"], dtype=float)
@@ -632,13 +685,13 @@ def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
         ax.set_xticks([])
         ax.set_yticks([])
     elif kind == "scatter":
-        ax.scatter(data["x"], data["y"], color=colors[0], s=25, alpha=0.8, edgecolors="white", linewidths=0.5)
+        ax.scatter(data["x"], data["y"], c=data.get("color", choose_colors(spec, 1)[0]), s=data.get("size", 25), alpha=0.8, edgecolors="white", linewidths=0.5)
         ax.set_xlabel(data.get("xlabel", "x"), fontsize=7)
         ax.set_ylabel(data.get("ylabel", "y"), fontsize=7)
     elif kind == "log_bar":
         categories = data["categories"]
         values = np.asarray(data["values"], dtype=float)
-        ax.bar(np.arange(len(categories)), values, color=colors[: len(categories)], edgecolor=PALETTE["ink"], linewidth=0.6)
+        ax.bar(np.arange(len(categories)), values, yerr=data.get("errors"), color=choose_colors(spec, len(categories)), edgecolor=PALETTE["ink"], linewidth=0.6)
         ax.set_yscale("log")
         ax.set_xticks(np.arange(len(categories)))
         ax.set_xticklabels(categories, rotation=30, ha="right", fontsize=7)
@@ -646,13 +699,11 @@ def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
     elif kind == "ablation_barh":
         labels = data["labels"]
         values = np.asarray(data["values"], dtype=float)
-        ax.barh(np.arange(len(labels)), values, color=colors[0], alpha=0.65, edgecolor=PALETTE["ink"], linewidth=0.6)
+        ax.barh(np.arange(len(labels)), values, xerr=data.get("errors"), color=choose_colors(spec, 1)[0], alpha=0.65, edgecolor=PALETTE["ink"], linewidth=0.6)
         ax.set_yticks(np.arange(len(labels)))
         ax.set_yticklabels(labels, fontsize=7)
         ax.set_xlabel(data.get("xlabel", "Score"), fontsize=7)
         ax.invert_yaxis()
-    elif kind == "threshold_curve":
-        draw_on_existing(ax, spec, "line_trend")
     elif kind == "confusion_heatmap":
         draw_on_existing(ax, spec, "heatmap")
     elif kind == "distribution":
@@ -667,8 +718,9 @@ def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
         lows = np.asarray(data["ci_low"], dtype=float)
         highs = np.asarray(data["ci_high"], dtype=float)
         y = np.arange(len(labels))[::-1]
-        ax.hlines(y, lows, highs, color=colors[0], lw=1.3)
-        ax.scatter(estimates, y, color=colors[0], s=18)
+        color = choose_colors(spec, 1)[0]
+        ax.hlines(y, lows, highs, color=color, lw=1.3)
+        ax.scatter(estimates, y, color=color, s=18)
         ax.axvline(spec.get("style", {}).get("reference", 0.0), color=PALETTE["neutral"], ls="--", lw=0.7)
         ax.set_yticks(y)
         ax.set_yticklabels(labels, fontsize=7)
@@ -738,7 +790,7 @@ def write_qa(spec: dict[str, Any], out_base: Path, formats: list[str], evidence:
         f"- Plot data SHA-256: {evidence.get('plot_data_sha256', 'unknown')}",
         f"- Data binding: {evidence.get('binding', 'unavailable')}",
         f"- Producer: {evidence.get('producer_review', 'unavailable')} (not executed)",
-        "- Local checks cover file identity and data binding only. Review the transformation, claim and final layout separately.",
+        "- Final exports check file identity, data binding and rendered line-series coordinates. Review the transformation, claim and final layout separately.",
         "",
         "| Check | Status |",
         "|---|---|",
@@ -750,6 +802,33 @@ def write_qa(spec: dict[str, Any], out_base: Path, formats: list[str], evidence:
         lines.extend(f"- {warning}" for warning in warnings)
     lines.extend(["", "## Caption", "", spec.get("caption", "Caption not provided.")])
     out_base.with_suffix(".qa.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def check_rendered_series(spec: dict[str, Any], axes) -> None:
+    """Compare each curve with real Matplotlib artists before staging a final export."""
+    panels = spec["panels"] if spec["template"] in figure_evidence.PANELS else [spec]
+    if len(panels) != len(axes):
+        raise ValueError("rendered panel count differs from the specification")
+    for number, panel in enumerate(panels, start=1):
+        if panel["template"] not in figure_evidence.CURVES:
+            continue
+        # 参考线在数据曲线之后单独添加，不能算作数据系列。逐项比对标签和
+        # 坐标，避免参考线或重复曲线碰巧补齐总数，让漏画的结果通过终稿校验。
+        data = panel["data"]
+        lines = axes[number - 1].lines
+        x = np.asarray(data["x"], dtype=float)
+        for index, item in enumerate(data["series"]):
+            expected = np.asarray(item["values"], dtype=float)
+            if expected.ndim == 2:
+                expected = expected.mean(axis=0)
+            if (
+                index >= len(lines)
+                or lines[index].get_label() != str(item["name"])
+                or not lines[index].get_visible()
+                or not np.array_equal(lines[index].get_xdata(), x)
+                or not np.array_equal(lines[index].get_ydata(), expected)
+            ):
+                raise ValueError(f"panel {number} series {index + 1} is missing or differs from the specified curve")
 
 
 def render_spec(spec: dict[str, Any], out: Path, formats: list[str], qa_report: bool, evidence: dict[str, Any] | None = None) -> None:
@@ -764,6 +843,8 @@ def render_spec(spec: dict[str, Any], out: Path, formats: list[str], qa_report: 
     for ax in axes:
         ax.tick_params(labelsize=float(style.get("tick_size", 8)))
     try:
+        if evidence and evidence["mode"] == "final":
+            check_rendered_series(spec, axes)
         finalize_figure(fig, out, formats, dpi=int(style.get("dpi", 300)))
     finally:
         plt.close(fig)

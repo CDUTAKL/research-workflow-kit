@@ -21,6 +21,9 @@
     ],
     "research-results-analysis": [
       "c0e62792c3756947ec73c1f3e11153ea62d6ce333135b4055932a64166f9dd59"
+    ],
+    "research-workflow-orchestrator": [
+      "ec07d0d42b82a563da72e455d9b769c90b300452d133f5488f08557f8c0a6278"
     ]
   },
   "schema": 1,
@@ -45,7 +48,7 @@
     },
     "research-data-availability": {
       "files": 4,
-      "sha256": "e1f5dee06c59c68df45220d37b5b0c255f4a1fc1b7085644be27ce7d9e87de59"
+      "sha256": "cecfd22987afb5ec28b0a51632c166735f9a7af2f987abafe00c5e483d4dfc97"
     },
     "research-experiment-engineering": {
       "files": 7,
@@ -53,7 +56,7 @@
     },
     "research-final-audit": {
       "files": 7,
-      "sha256": "a5ffff9f06fc781f31d4c1e7bd46041438fb825fbaf081249b7a3494c97e57f9"
+      "sha256": "31e93e72151474155546a39768cb9662eee280bac01f4c56febc65b0d77a2cec"
     },
     "research-literature-review": {
       "files": 5,
@@ -65,7 +68,7 @@
     },
     "research-paper-figures": {
       "files": 28,
-      "sha256": "c531511855943e4983733a694775cb1c2c3ec853cff2d93db75434665adbf041"
+      "sha256": "df43f05a1da7ce5b2d504f189dd815af0e281bf2a42000fe74260f886655d9ee"
     },
     "research-paper-plan": {
       "files": 5,
@@ -84,8 +87,8 @@
       "sha256": "b69766d5811a2a86342a0fdfb8a76c3a1df7d75a5887d82adccec7a1216db7bf"
     },
     "research-workflow-orchestrator": {
-      "files": 9,
-      "sha256": "ec07d0d42b82a563da72e455d9b769c90b300452d133f5488f08557f8c0a6278"
+      "files": 10,
+      "sha256": "5ca39a43c21e09f161007762a5f413521a1843aea264b6e7f8b4b58da7a40582"
     },
     "semanticscholar-skill": {
       "files": 5,

@@ -90,9 +90,11 @@ py -3.12 install_skills.py --check
 
 - The target is `$CODEX_HOME/skills`, defaulting to `~/.codex/skills`. Use `--skills-dir` to test a separate profile. A normal install skips existing skills. A dry run never writes anything.
 - Before an upgrade, inspect `python install_skills.py --overwrite --dry-run`. Only an unchanged prior tree listed in the lock can be replaced. Run with `--overwrite` after review. Newer drawing versions, mixed pairs, duplicate entry points or unknown edits stop the transaction. A full previous tree is backed up next to the skills root. If an upgrade fails, the installer attempts to restore every changed tree and reports any incomplete recovery.
+- If an installation fails after a swap, inspect the printed `rwk-recovery-*` directory next to the skills root. It retains the interrupted installation, including files saved by other programs during the update. Review it before removing it. The `rwk-backup-*` directory holds the pre-upgrade files until they are restored.
 - If skills came from a private bundle, update that bundle with its own installer. `--research-only` leaves both drawing skills alone. For a modified research skill, compare a fresh install under a separate `--skills-dir` and keep your local work.
 - `--check` returns 0 for the exact managed set, 1 for differences or missing project scripts, and 2 for a blocked or invalid operation. Untracked extras are preserved and reported. Caches and runtime dependencies are outside the source hash. Rebuild runtime dependencies after a version upgrade when needed.
 - Run `python install_skills.py --check --project "/path/to/project"` to check the project-side Python scripts referenced by the research skills. Initialize a new research project using the steps below.
+- For a read-only inventory, run `python -I -B skills/research-workflow-orchestrator/scripts/project_preflight.py --project "/path/to/project" --json` from the kit or Codex home. It separates project requirements from standalone tools, and lists the interpreter's core packages. Add `--require-runtime` to fail on missing package metadata. Check the project's version requirements separately.
 - For a reviewed upstream update, compare both drawing directories against an exact public Git revision, preserve the research kit's standalone npm manifest and documented extensions, and run `python tools/refresh_skill_lock.py --drawing-repo /path/to/drawio-skills --commit FULL_COMMIT_ID --remember-previous`. Replace the path and full commit ID with your verified checkout. Review the diff before committing the generated lock. Never refresh the lock to silence an unexpected file mismatch.
 
 ## Draw.io Skill Runtime
@@ -106,6 +108,15 @@ npm ci --ignore-scripts --prefix "${CODEX_HOME:-$HOME/.codex}/skills/drawio/scri
 ## Evidence and publication
 
 Use [the figure evidence guide](skills/research-paper-figures/references/result-evidence.md) for draft, final and single-figure validation. Recompute metrics using [the independent check](skills/research-results-analysis/references/independent-metric-recomputation.md). Revalidate an audit after edits with `scripts/audit_freshness.py`. A checksum confirms an artifact's identity. Review any transformations before accepting a scientific conclusion.
+
+Record each reviewed scope separately. Replace the example paths and key with the files you actually inspected. Record a pass only after a successful review.
+
+```sh
+python scripts/audit_freshness.py --project . record --audit-key FIG-01 --tier final --result pass --files data/clean.csv scripts/plot.py output/metrics.json output/figure.pdf docs/results.md
+python scripts/audit_freshness.py --project . affected --tier final --json
+```
+
+The report lists the latest review for each key and tier and identifies changed inputs. Exit 0 means all matched reviews passed and their recorded files are unchanged. Exit 1 means stale inputs or no matching record. Exit 2 covers unresolved reviews or invalid input. Unlisted material needs separate review. Concurrent writers serialize their updates. If a crash leaves a lock file, verify the writer has stopped and retain a copy of the audit log before clearing that lock.
 
 ## Initialize A New Research Project
 
