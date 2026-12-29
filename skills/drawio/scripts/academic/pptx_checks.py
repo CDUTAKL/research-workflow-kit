@@ -13,6 +13,18 @@ from figure_qa import active_error, REPLICATE_LIMIT
 WIDTH, HEIGHT = 1920, 1080
 
 
+def require_unique_ids(slide, number):
+    """保证每个 ID 都只指向当前页的一个对象，包括根组和自由图元。"""
+    seen = set()
+    for node in slide.shapes._spTree.xpath('.//p:cNvPr'):
+        key = node.get('id','')
+        if not key.isdigit():
+            raise ValueError(f'Invalid shape ID on slide {number}')
+        if int(key) in seen:
+            raise ValueError(f'Duplicate shape ID {key} on slide {number}. Re-export from the source.')
+        seen.add(int(key))
+
+
 def endpoint_boxes(entries, emu):
     """同时检查端点内侧与端点两侧。无箭头的连接也要检查，才能发现漏画。"""
     for entry in entries:

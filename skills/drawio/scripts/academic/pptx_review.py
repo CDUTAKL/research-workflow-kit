@@ -5,7 +5,7 @@ from PIL import Image
 from pptx import Presentation
 from pathlib import Path
 from io import BytesIO
-from pptx_checks import WIDTH, HEIGHT, reference_frame, inspect_frame, save_crops
+from pptx_checks import WIDTH, HEIGHT, reference_frame, inspect_frame, save_crops, require_unique_ids
 from pptx_labels import CJK, text_sites
 
 def review(deck,pdf,refs,nextfile=None,*,manifest=None,evidence=None,crops=None):
@@ -27,6 +27,7 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
  checks=[]
  unit=prs.slide_width/width;edits=[];scores=[];moved=0
  for i,(page,slide,ref) in enumerate(zip(doc,prs.slides,refs)):
+  require_unique_ids(slide,i+1)
   entry=manifest[i] if manifest is not None else {}
   if abs(page.rect.width/page.rect.height-width/height)>=.001:raise ValueError('Expected a 16:9 PDF')
   geometry={}
@@ -60,15 +61,19 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
    if q._element.tag.endswith('}pic'):raise ValueError('picture on page '+str(i+1))
    if not getattr(q,'text',''):continue
    nt+=1
-   if q.rotation:continue
-   l,t,w,h=[round(v/unit) for v in (q.left,q.top,q.width,q.height)]
-   # Bound the search to the central text band, avoiding box borders.
-   x=max(0,l);r=min(width,l+w);y=max(8,t+round(.09*h));z=min(height-8,t+round(.91*h))
-   if r<=x or z-y<5:continue
    site=by_shape.get(q.shape_id,{})
    if site.get('manualReview'):continue
    fragments=scripts.get(q.shape_id,[])
    if site.get('passed') and all(c['passed'] for c in fragments):continue
+   vertical=site.get('baselineAxis')=='x'
+   if vertical:
+    if 'axisCorrectionX' not in site or any(c.get('evidence')!='matched' for c in fragments):continue
+   else:
+    if q.rotation:continue
+    l,t,w,h=[round(v/unit) for v in (q.left,q.top,q.width,q.height)]
+    # Bound the search to the central text band, avoiding box borders.
+    x=max(0,l);r=min(width,l+w);y=max(8,t+round(.09*h));z=min(height-8,t+round(.91*h))
+    if r<=x or z-y<5:continue
    # 部分 LibreOffice 版本把上、下标的千分之一百分比截断为整百分比。
    # 仅当 PDF 实测位移与目标不一致，且取最近整百分比能缩小偏差时提议；
    # 字体、可编辑字符与原图保持不变，候选若未重新渲染过线则不交付。
@@ -84,6 +89,18 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
     if 0<change<=1000 and closest and abs(em*closest/100-target)+.1<abs(actual-target):
      moves.append('baseline')
      if nextfile:props.set('baseline',str(closest*1000))
+   if vertical:
+    # 轴名是旋转后的原生文本框。只沿法向平移，避免套用未旋转文字的纵向搜索。
+    # 候选仍须重新渲染，原检测框和本轮验收结果均不变。
+    delta=site['axisCorrectionX']
+    # 脚标的绝对横移量由正文偏移及两者间相对偏差共同决定。若按正文整段
+    # 移动会让某个脚标离目标更远，交给逐框试排，不强行覆盖已有改善。
+    direction=site['sourceDirection'][1]
+    required=[delta+direction*(c['sourceShift']-v) for c in fragments for v in c['pdfShift']]
+    if abs(delta)>.5 and all(abs(d-delta)<=abs(d) for d in required):
+     moves.append('axis-x')
+     if nextfile:q.left+=round(delta*unit)
+    continue
    band=B[y:z,x:r];limit=min(7,max(1,round(.16*h)))
    # 大字号公式在 Office 中可能整行偏移几十像素。只在已提取的 PDF 基线
    # 附近增加少数候选，并实际比较字带；最终仍用原位置的 RGB 框重新验收。
@@ -108,7 +125,8 @@ def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
   for item in (box,edge):
    if item is not None:item.left=123456
  buf=BytesIO();prs.save(buf);buf.seek(0)
- for slide,items in zip(Presentation(buf).slides,edits):
+ for number,(slide,items) in enumerate(zip(Presentation(buf).slides,edits),1):
+  require_unique_ids(slide,number)
   for j,obj in enumerate(items):
    if obj is None:continue
    new=next(q for q in slide.shapes if q.shape_id==obj.shape_id)

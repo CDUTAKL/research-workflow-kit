@@ -35,8 +35,14 @@ python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 
 - `pptx_loop.py` 默认逐页读取源文字、各段实际继承到的字体属性、基线和锚点。按源字号和字宽估计固定文字框，对有基线偏移的 `tspan` 另设上标或下标框。坐标不跟随候选改动，无需额外提供 `.regions.json`。报告中 `T001` 表示本页文字对象，`object` 对应 SVG 标识、元素路径或 draw.io 单元格。
 - 每个框单独执行 0.035 的有效像素 RGB 验收。另核对 PPT 原生文字和上、下标方向。PDF 非空白字符按内容、坐标和出现次数逐个匹配，同名文字按位置分配，不能复用。记录基线和字体，并在每个字符位置检查是否有可见对比。可见字符检查不代表已对位图做 OCR，也不等于每个字符像素一致。
-- `evidence` 只表示文字证据。`matched` 仍需像素过线，`failed` 提示字符、位置或上、下标错误，`manual` 表示尚无可靠判断。文字无法提取、位置歧义、旋转、未知中文字体或无可见对比，均须人工复核，不能自动选版。查看 `manualReview` 和同框裁片。文字框基于内置度量，复杂字形、竖排、连字和特殊字体需要对照源文件确认。
+- `evidence` 只表示文字证据。`matched` 仍需像素过线，`failed` 提示字符、位置或上下标错误，`manual` 表示尚无可靠判断。文字无法提取、位置歧义、未知中文字体或无可见对比时，查看 `manualReview` 和同框裁片，人工复核。
+- 图表轴名可使用水平文字框旋转 +90° 或 −90°。脚本交叉检查源角度、PPT 原生角度、PDF 阅读方向、字符顺序、锚点和基线，按旋转后上方的方向判断上下标。大幅横向错位、任意斜角、原生竖排和方向不明的情形不能靠微调确认。查阅 `baselineAxis`、`sourceDirection`、`pdfDirections` 及 `axisCorrectionX`，并重看原图。
+- 编号在每页内必须唯一。新生成的自由图元、曲线和独立箭头会刷新编号缓存。保存并重开时再次核对编号。排版轮次还锁定字符、对象顺序和全部非文字图元，移动一个箭头也会中止选版。若旧稿出现 `Duplicate shape ID`，请从对应源图重新导出，避免按重复编号修错对象。
 - 大字号偏移时，依据实际 PDF 基线增加位置候选。LibreOffice 把上下标偏移截为整百分比时，仅在预测误差变小时试用邻近的整百分比。两者都须重新导出并按原框验收。脚本不会修改参考图，也不会把 PPT 原生文字换成轮廓或截图。
+- 首轮优先校正基线。第二轮起，各页未移动的标签可以单独精调。如果仍有可确认文字内容但局部误差超限的对象，脚本最多安排两批 LibreOffice 试排。只调整原生文本框的位置、字号、字距和上下标偏移。首批位置调整不超过 1 个画布像素，字号调整不超过 0.5%。第二批为此前仍在移动的对象保留首次试排机会，并细调已改善但仍超限的对象。对单个文字段中汉字与英数字之间的一个空格，可按 PDF 实测额外间距调整原生字符间距，保留原空格和后续字符。即使额外间距导致字符越出原框，也只允许在已确认文字且有间距证据时试排，越框的原轮次仍判失败。报告中的 `mixedSpacing` 是 PDF 字符原点与空格右沿的测量值，不能单独用来判断最终间距是否达标。
+- 试排只用于提议修改。每批最多临时生成 240 页、60,000 个对象，每个原始页面最多 48 种试排。已通过的标签、位置有歧义的重叠标签和无法匹配的文字不参与试排。超过预算的对象仍按原标准验收。每个标签的正文框和所有脚标框均不得退化，且至少一框改善才能合并。合并后的整套文稿须重新渲染、提取文字、逐框验收。原有四轮整套导出的上限保持不变。
+- 查看 `typographyProbe` 了解候选参数和试排误差。查看 `labelRegressions` 确认回退对象和可恢复的原轮次。如果整套复验中任一已确认的文字框变差，该轮不能入选。回退后若文稿重复，尚未试排的标签可使用相同原稿的已核验证据继续试排。还有下一轮时仅把该对象恢复为前次已核验版本并重新导出。选版仍以整套最终 PDF 为准。小字号字体的替代、字形差异及抗锯齿可能导致局部指标持续超限，须在目标平台查明原因。
+- 至少三个汉字组成的单一水平文字段会试排两档正负字距。每个间隔变化上限为 0.75 个画布像素或字号的 3%，取较小值。该组候选的整行累计变化最多 5 像素，不增加试排页数预算。原始汉字仍在同一段内，可直接编辑。
 - 独立调用 `pptx_review.review` 核对含文字的幻灯片时，传入本次 `export` 返回的 `manifest`。单独传入一张 PDF 和一套图片无法验证原始文字对象。
 
 ## 判读结果
@@ -51,11 +57,15 @@ python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 
 ## English quick reference
 
-Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Original label and script boxes remain fixed across rounds. Native text and positioned PDF characters must match one-to-one. Uncertain label evidence blocks automatic selection even when the whole page passes. Inspect bends, line interiors, and contact points. A crossing does not imply a junction. Resolve `manualReview` entries against source semantics before delivery. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
+Keep native object IDs unique on each slide. Calibration preserves all text content, object order and non-text geometry. Regenerate a deck with conflicting IDs from its approved source. For horizontal text rotated by ±90°, verify the reading direction, anchor and script offsets in the PDF. Other angles require manual review.
+
+Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Original label and script boxes remain fixed across rounds. Native text and positioned PDF characters must match one-to-one. Uncertain label evidence blocks automatic selection even when the whole page passes. Up to two batches of temporary native text variants may propose changes to failed labels. Only a fresh full-deck render can qualify. A gain in one text region cannot offset a regression in another region of that label. Inspect bends, line interiors, and contact points. A crossing does not imply a junction. Resolve `manualReview` entries against source semantics before delivery. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
 
 Each path has only one start and one end marker even across multiple subpaths. Numeric `refX="0"` is supported for simple outward markers. Add manual boxes for tips extending beyond the 23-pixel centered half-width. The subset covers translated SVG groups, simple text runs, local polygonal markers, straight segments and basic draw.io page geometry including edge values. Open solid unfilled SVG Béziers remain editable, including exact quadratic-to-cubic conversion. Expand unsupported transforms, arcs, curve markers and clips separately. Set font family and size directly or through inheritance. Missing typography blocks automatic selection. Reference frames follow source geometry only within subpixel raster rounding. A repeated deck stops the loop without another export. Manually verify stencil shapes, gradients, label overlap, text substitutions and routing. The renderer-specific 58% script-size compensation applies only to the LibreOffice review workflow.
 
 ## 本地回归
+
+拉取请求会在 Linux 上使用 LibreOffice 导出，并用独立的 SVG 渲染器生成参考图。查看该任务的摘要，可逐轮核对通过的区域和选版状态。原生 PowerPoint 和跨平台字体仍须实机验收。
 
 在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及内侧或外侧箭头缺失、分叉错位、直段或曲线中途被遮挡的五个反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。原有小字号混排示例保留在 `mixed-review`，单列整页、连接、文字和上下标结论。如果局部像素未通过，脚本验证拒选行为，不将该示例列为合格图。
 

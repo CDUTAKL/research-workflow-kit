@@ -205,6 +205,8 @@ Read [native PPTX export and acceptance](../drawio/references/docs/editable-pptx
 
 ### Rendered PPTX QA v3
 
+Require unique object IDs per slide. Regenerate an older deck with duplicate IDs from its source. Text adjustments must preserve characters, object order and non-text artwork. On rotated axis labels, verify the reading direction and script offsets in the rendered PDF.
+
 Read `qa.json`. A failed page, endpoint, bend, junction or line interior blocks that candidate. Inspect the paired reference and PDF crops. Resolve each `manualReview` entry from the source semantics before delivery. Crossings alone do not establish connectivity. Never deliver a diagnostic round as an accepted file. Inspect the selected PDF and reopen the matching PPTX on the intended platform. Check fonts, script offsets, shadows, colorbars, edge labels and arrow directions. Retain the PNG crops used to check branches and compact formulas. Disclose the renderer, missing checks and differences. The normalized RGB difference is not a percent fidelity score.
 
 ### Mixed-script and formula calibration

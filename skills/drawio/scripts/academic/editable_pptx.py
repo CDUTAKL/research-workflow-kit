@@ -15,7 +15,7 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Pt
 
 from pptx_mx import mx, pages, xml
-from pptx_checks import WIDTH, slide_bounds
+from pptx_checks import WIDTH, require_unique_ids, slide_bounds
 from pptx_curve import native_curve, segments as curve_segments
 from pptx_svg import INHERIT, length, marker_geometry, paths, style, text_runs, transform
 
@@ -170,6 +170,9 @@ def add_page(prs, root, libreoffice):
         builder = shapes.build_freeform(*points[0])
         builder.add_line_segments(points[1:], close=close)
         shape = builder.convert_to_shape()
+        # python-pptx 的自由图形直接写入形状树，不推进快速添加的缓存。
+        # 刷新最大编号，避免下一个文本框或连线与箭头同号，被校准器误改。
+        shapes.turbo_add_enabled = True
         paint(shape, attrs)
         return shape
 
@@ -229,6 +232,7 @@ def add_page(prs, root, libreoffice):
         if any(len(set(part))<2 for part in parts) or length(attrs.get('stroke-width',1))<=0:
             raise ValueError('Bézier stroke or segment is too small')
         shape = native_curve(shapes,parts)
+        shapes.turbo_add_enabled = True  # 贝塞尔曲线也通过自由图形创建。
         paint(shape,attrs)
         key = f'C{len(curves)+1:03}'
         shape.name = attrs.get('id',key)
@@ -320,6 +324,7 @@ def add_page(prs, root, libreoffice):
                     freeform(pts,attrs)
 
     draw(root,{})
+    require_unique_ids(slide,len(prs.slides))
     for obj in shapes:
         obj.shadow.inherit = False
         for ref in obj._element.xpath('./p:style/a:effectRef'):
