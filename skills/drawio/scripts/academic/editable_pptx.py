@@ -114,6 +114,8 @@ def add_page(prs, root, libreoffice):
     if root.find('.//{*}style') is not None:
         raise ValueError('Inline SVG styles before export')
     endpoints = []
+    wires = []
+    serial = 0
 
     def paint(shape, attrs, line=False):
         fill = attrs.get('fill','black')
@@ -152,11 +154,28 @@ def add_page(prs, root, libreoffice):
         segments = [(a,b) for a,b in zip(points, points[1:]) if a != b]
         if not segments:
             raise ValueError('Degenerate connector has no direction')
+        nonlocal serial
+        serial += 1
+        wire_id = f'L{serial:03}'
+        if attrs.get('stroke','none') != 'none':
+            wires.append({'id':wire_id, 'object':attrs.get('id',wire_id), 'segments':segments,
+                          'marked': [key for key in ('start','end') if any(
+                              attrs.get(prefix+key,'none')!='none' for prefix in ('marker-','mx-'))]})
         edges = []
         for start, end in segments:
             edge = shapes.add_connector(MSO_CONNECTOR.STRAIGHT,*start,*end)
             paint(edge, attrs, line=True)
             edges.append(edge)
+        # 两条原生 PPT 线段用平头相接时，直角外侧会缺四分之一块。对 SVG
+        # 默认直角斜接，用同色的可编辑小方形补齐，保留原来的节点和连线端点。
+        if (attrs.get('stroke','none') != 'none' and attrs.get('stroke-dasharray','none') == 'none'
+                and attrs.get('stroke-linejoin','miter') == 'miter'):
+            width = max(1,unit(attrs.get('stroke-width',1)))
+            for (a,b),(_,c) in zip(segments,segments[1:]):
+                if (a[0]==b[0] and b[1]==c[1]) or (a[1]==b[1] and b[0]==c[0]):
+                    joint = shapes.add_shape(MSO_SHAPE.RECTANGLE,b[0]-width//2,b[1]-width//2,width,width)
+                    joint.name = wire_id+'-miter'
+                    paint(joint,{'fill':attrs['stroke']})
         for first, key, tag in ((True, 'start', 'headEnd'), (False, 'end', 'tailEnd')):
             index = 0 if first else -1
             start, end = segments[index]
@@ -165,7 +184,8 @@ def add_page(prs, root, libreoffice):
             marker = attrs.get('marker-'+key,'none')
             arrow = attrs.get('mx-'+key,'none')
             if marker != 'none' or arrow != 'none' or attrs.get('stroke','none') != 'none':
-                endpoints.append({'side':key, 'point':tip, 'toward':end if first else start})
+                endpoints.append({'side':key, 'point':tip, 'toward':end if first else start,
+                                  'line':wire_id, 'object':attrs.get('id',wire_id)})
             if arrow != 'none':
                 if arrow not in ARROWS:
                     raise ValueError(f'Unsupported draw.io {key} arrow {arrow}')
@@ -257,7 +277,7 @@ def add_page(prs, root, libreoffice):
         obj.shadow.inherit = False
         for ref in obj._element.xpath('./p:style/a:effectRef'):
             ref.set('idx','0')
-    return {'endpoints':endpoints, 'aspect':w/h, 'objects':len(shapes)}
+    return {'endpoints':endpoints, 'wires':wires, 'aspect':w/h, 'objects':len(shapes)}
 
 
 def export(files, out, *, libreoffice=False):

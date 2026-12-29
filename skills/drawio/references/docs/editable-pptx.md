@@ -32,19 +32,21 @@ python3 scripts/academic/pptx_loop.py new-review figure.svg model.drawio
 
 1. 脚本用独立的 LibreOffice 用户配置导出 PDF。按 1920 × 1080 画布居中比较，参考图按 96.5% 的可用范围缩放。仅在 LibreOffice 工作流中补偿实测的 58% 上下标二次缩小。其他版本和 PowerPoint 可能采用不同的字形度量。
 2. 每页和每个可见子路径的首尾分别检查。每个端点独立取两个 46 × 46 像素框。一个沿线段内侧，另一个以端点为中心，同时覆盖向外延伸的箭头。靠页边时裁至画布。未声明箭头的端点同样检查，以发现漏画和多画。需要额外检查公式、分叉或局部标签时，在对应 PNG 旁添加 `figure.regions.json` 或 `model.p1.regions.json`。文件内容例如 `[[1171,517,1217,563]]`，每个框按左、上、右、下给出整数像素，右、下为开区间。
-3. 与 `figure_qa.py` 使用同一算法。任一图像任一 RGB 通道小于 245 的像素计入比较。各通道绝对差取平均再除以 255。每个区域均须有有效像素且误差不超过 0.035。灰度均值仅用于选择合格轮次，不能抵消局部失败。误差不代表还原率。
-4. 查看 `qa.json` 中的逐页、逐框数据和选中轮次。无合格轮次时命令以非零状态退出，只保留诊断文件。缺图、页数不符、字体异常等运行错误可能在生成报告之前停止。修订源文件后换新目录复验，不得放宽阈值。
-5. 打开配套的 `selected.pdf` 和 `selected.pptx`，核对普通文字与上下标、双向箭头、拓扑、线与标签遮挡以及图例。验收脚本也会临时修改并重开原生对象。最终仍须在实际使用平台核验，报告测试环境和未覆盖项目。
+3. 根据源线段对转角、三向接触和长直段中部加查局部框。报告中的 `L001` 表示连线，`R0001` 表示本页的检测区域。`directions` 保存线段起止坐标和实际声明的箭头端，不能单靠绘制顺序推断数据流。对于实线的默认直角斜接，转换器额外放置同色可编辑小方形补齐外角。修改折线时同步移动它。
+4. 两条直线在内部相交时记录 `crossing`，不自动添加连接节点。三向接触记录为 `branch` 候选，多向重合记录为 `ambiguous`。请逐项检查 `manualReview` 和配套裁片，对照源文件确认该处是否确实连通。像素相符只能证明所查区域的外观接近。缺少图元语义的交点、重叠线或被遮盖的线仍需人工判读。
+5. 与 `figure_qa.py` 使用同一算法。任一图像任一 RGB 通道小于 245 的像素计入比较。各通道绝对差取平均再除以 255。每个区域均须有有效像素且误差不超过 0.035。灰度均值仅用于选择合格轮次，不能抵消局部失败。误差不代表还原率。
+6. 查看 `qa.json` 中的逐页、逐框数据和选中轮次。无合格轮次时命令以非零状态退出，只保留诊断文件。参考 PNG 缺失时，报告列出缺失的文件名、页码和源文件，此时还没有可供比对的裁片。渲染对比失败或需要人工确认的区域在 `roundN-crops` 下分别保留参考图及实际 PDF 的同框裁片，文件名含幻灯片页码和区域编号。修订源文件后换新目录复验，不得放宽阈值。
+7. 打开配套的 `selected.pdf` 和 `selected.pptx`，核对普通文字与上下标、双向箭头、拓扑、线与标签遮挡以及图例。验收脚本也会临时修改并重开原生对象。最终仍须在实际使用平台核验，报告测试环境和未覆盖项目。
 
 ## English quick reference
 
-Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
+Use one matching PNG per source page. For multiple draw.io pages use `model.p1.png`, `model.p2.png` and so on. The first command produces an unchecked working deck. The second performs LibreOffice-specific compensation and compares final PDF pages and two 46 × 46 crops per connector end (inward and centered) against the approved references. Optional `*.regions.json` files add boxes in 1920 × 1080 slide pixels. The maximum active RGB error is 0.035 per region. Blank regions fail. Inspect bends, line interiors, and contact points. A crossing does not imply a junction. Resolve `manualReview` entries against source semantics before delivery. Keep `qa.json` and inspect the selected PDF and editable deck on the target platform.
 
 Each path has only one start and one end marker even across multiple subpaths. Numeric `refX="0"` is supported for simple outward markers. Add manual boxes for tips extending beyond the 23-pixel centered half-width. The subset covers translated SVG groups, simple text runs, local polygonal markers, straight segments and basic draw.io page geometry including edge values. Flatten unsupported transforms, curves and clips into editable objects before export. Manually verify stencil shapes, gradients, label overlap, text substitutions and routing. The renderer-specific 58% script-size compensation applies only to the LibreOffice review workflow.
 
 ## 本地回归
 
-在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及故意漏掉内侧、外侧箭头的两个反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。
+在仓库根目录运行下列命令。第一项使用独立生成的 PDF 和图像样例，适用于持续集成。第二项额外需要 `rsvg-convert`、`soffice` 和可用的 Arial 字体。它会创建全新目录并保留原生幻灯片、PDF、局部指标及内侧或外侧箭头缺失、分叉错位、直段中途被遮挡的四个反例。多页示例单独核查页序、可提取文字和边标签，仍需人工检查外观。
 
 ```sh
 python3 -B tests/pptx_export_tests.py

@@ -72,7 +72,7 @@ def scan_skill_metadata(skill_name: str, text: str) -> tuple[list[dict[str, str]
         issues.append({"skill": skill_name, "field": "name", "issue": f"name does not match folder: {metadata['name']}"})
     description = metadata.get("description", "")
     if description and not description.startswith("Use when"):
-        issues.append({"skill": skill_name, "field": "description", "issue": "description should start with 'Use when'"})
+        warnings.append({"skill": skill_name, "field": "description", "issue": "house style prefers a 'Use when' prefix"})
     for field in keys:
         if field in UNSUPPORTED_SKILL_FIELDS:
             warnings.append(
@@ -128,6 +128,14 @@ def audit_repo(root: Path) -> dict[str, object]:
             candidate = skill_dir / rel_ref
             root_candidate = root / rel_ref
             if candidate.exists() or root_candidate.exists():
+                continue
+            # Only allow the documented reference root when the skill declares it.
+            if (
+                rel_ref.startswith("examples/")
+                and ".." not in Path(rel_ref).parts
+                and "All paths below live under `references/`" in text.split(rel_ref, 1)[0]
+                and (skill_dir / "references" / rel_ref).is_file()
+            ):
                 continue
             issue = {"skill": skill_name, "path": rel_ref}
             if rel_ref.startswith("scripts/"):
@@ -200,6 +208,7 @@ def main() -> None:
     parser.add_argument("--json", action="store_true", help="Print JSON instead of a Markdown-like report.")
     parser.add_argument("--write-report", nargs="?", const="docs/thesis/skill-audit-report.md")
     parser.add_argument("--warn-only", action="store_true")
+    parser.add_argument("--strict-style", action="store_true", help="Also enforce this repository's description prefix.")
     args = parser.parse_args()
 
     root = Path(args.root)
@@ -222,7 +231,8 @@ def main() -> None:
         or summary["brokenReferences"]
         or summary["missingScripts"]
     )  # type: ignore[index]
-    if has_errors and not args.warn_only:
+    style_issues = any(row["field"] == "description" for row in result["metadataWarnings"])
+    if (has_errors or (args.strict_style and style_issues)) and not args.warn_only:
         raise SystemExit(1)
 
 

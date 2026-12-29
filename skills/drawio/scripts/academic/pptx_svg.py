@@ -8,7 +8,7 @@ from lxml import etree as ET
 
 
 INHERIT = {
-    'stroke', 'stroke-width', 'fill', 'stroke-dasharray', 'text-anchor',
+    'stroke', 'stroke-width', 'fill', 'stroke-dasharray', 'stroke-linejoin', 'text-anchor',
     'font-size', 'font-family', 'font-weight', 'font-style', 'marker-start',
     'marker-mid', 'marker-end',
 }

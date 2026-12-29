@@ -5,14 +5,14 @@ from PIL import Image
 from pptx import Presentation
 from pathlib import Path
 from io import BytesIO
-from pptx_checks import WIDTH, HEIGHT, reference_frame, inspect_frame
+from pptx_checks import WIDTH, HEIGHT, reference_frame, inspect_frame, save_crops
 
-def review(deck,pdf,refs,nextfile=None,*,manifest=None,evidence=None):
+def review(deck,pdf,refs,nextfile=None,*,manifest=None,evidence=None,crops=None):
  with fitz.open(pdf) as doc:
-  return _review(deck,doc,refs,nextfile,manifest,evidence)
+  return _review(deck,doc,refs,nextfile,manifest,evidence,crops)
 
 
-def _review(deck,doc,refs,nextfile,manifest,evidence):
+def _review(deck,doc,refs,nextfile,manifest,evidence,crops):
  prs=Presentation(deck)
  if not refs or len(doc)!=len(refs) or len(refs)!=len(prs.slides) or (manifest is not None and len(manifest)!=len(refs)):
   raise ValueError('Presentation, reference and PDF page counts must match')
@@ -39,7 +39,10 @@ def _review(deck,doc,refs,nextfile,manifest,evidence):
     if not q._element.tag.endswith('}cxnSp'):continue
     start,end=(q.begin_x,q.begin_y),(q.end_x,q.end_y)
     endpoints.extend([dict(side='start',point=start,toward=end),dict(side='end',point=end,toward=start)])
-  checks.append(inspect_frame(a,b,ref,endpoints,unit))
+  row=inspect_frame(a,b,ref,endpoints,unit,wires=entry.get('wires',()))
+  row.update(slide=i+1,source=entry.get('source'),sourcePage=entry.get('page'))
+  if crops is not None:save_crops(a,b,row['checks'],crops,i+1)
+  checks.append(row)
   lines=[s for block in page.get_text('dict')['blocks'] for line in block.get('lines',[]) for s in line['spans']]
   fonts=set()
   for s in lines:

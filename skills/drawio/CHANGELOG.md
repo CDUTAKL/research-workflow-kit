@@ -4,6 +4,7 @@
 
 - Preserve SVG runs, translated groups, simple marker geometry, draw.io pages and edge labels as native slide objects.
 - Apply start and end markers once per complete SVG path. Check both centered and inward endpoint crops, including outward-pointing markers and subpath gaps.
+- Check bends, junction candidates, and line interiors against the rendered PDF. Separate crossings for manual review, report missing references, save diagnostic crops, and fill right-angle miter gaps with native geometry.
 - Require active RGB error at or below 0.035 on each full slide and connector endpoint. Failed review rounds remain diagnostic files and cannot become selected files.
 - Document unsupported conversions and verify positive and negative examples. Native export remains an optional Python workflow.
 

@@ -21,6 +21,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -35,7 +38,7 @@ jobs:
           python -m pip install -r requirements-dev.txt
 
       - name: Check whitespace
-        run: git diff --check
+        run: git diff --check HEAD^1 HEAD
 
       - name: Lint Python scripts
         run: python -m ruff check scripts tests tools init_research_workflow.py install_skills.py
@@ -49,8 +52,22 @@ jobs:
           python -m coverage combine
           python -m coverage report --fail-under=60
 
+  skills:
+    name: Skill audit and isolated installation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Exercise the installer independently of the model environment
+        run: python -m unittest tests.test_install_skills -v
+
       - name: Audit skill structure
-        run: python scripts/audit_skills.py
+        run: python scripts/audit_skills.py --strict-style
 
       - name: Run repository workflow doctor
         run: python scripts/research_workflow_doctor.py --warn-only
@@ -82,6 +99,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -105,6 +124,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4

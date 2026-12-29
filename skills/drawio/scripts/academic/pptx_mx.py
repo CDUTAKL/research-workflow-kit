@@ -135,6 +135,8 @@ def mx(root):
             points = [end('source')]
             points.extend((float(p.get('x', 0)), float(p.get('y', 0))) for p in geometry.findall('Array/mxPoint'))
             points.append(end('target'))
+            if cell.get('id'):
+                attrs['id'] = cell.get('id')
             attrs.update({'fill':'none', 'mx-start':style.get('startArrow','none'), 'mx-end':style.get('endArrow','classic')})
             ET.SubElement(svg, 'polyline', points=' '.join('%s,%s'%p for p in points), **attrs)
             if value:
