@@ -53,9 +53,18 @@ jobs:
           python -m coverage report --fail-under=60
 
   skills:
-    name: Skill audit and isolated installation
-    runs-on: ubuntu-latest
+    name: Skill audit and isolated installation (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,24 +73,24 @@ jobs:
         with:
           python-version: "3.11"
       - name: Exercise the installer independently of the model environment
-        run: python -m unittest tests.test_install_skills -v
+        run: python -m unittest tests.test_install_skills tests.test_skill_contract -v
 
       - name: Audit skill structure
         run: python scripts/audit_skills.py --strict-style
 
       - name: Run repository workflow doctor
-        run: python scripts/research_workflow_doctor.py --warn-only
+        run: python scripts/research_workflow_doctor.py
 
       - name: Audit plugin gate policy
         run: python scripts/plugin_gate_advisor.py --audit-only
 
       - name: Initialize smoke project
-        run: python init_research_workflow.py --project /tmp/rwk-ci-smoke
+        run: python init_research_workflow.py --project "$RUNNER_TEMP/rwk-ci-smoke"
 
       - name: Run smoke workflow doctor
         run: |
-          cd /tmp/rwk-ci-smoke
-          python scripts/research_workflow_doctor.py --warn-only
+          cd "$RUNNER_TEMP/rwk-ci-smoke"
+          python scripts/research_workflow_doctor.py
 
       - name: Verify isolated installation and all project-side scripts
         run: |
@@ -89,8 +98,8 @@ jobs:
           python install_skills.py --dry-run
           test ! -e "$CODEX_HOME/skills"
           python install_skills.py
-          python install_skills.py --check --project /tmp/rwk-ci-smoke
-          python -I -B "$CODEX_HOME/skills/research-workflow-orchestrator/scripts/project_preflight.py" --project /tmp/rwk-ci-smoke
+          python install_skills.py --check --project "$RUNNER_TEMP/rwk-ci-smoke"
+          python -I -X utf8 -B "$CODEX_HOME/skills/research-workflow-orchestrator/scripts/project_preflight.py" --project "$RUNNER_TEMP/rwk-ci-smoke"
           python install_skills.py --overwrite
           python install_skills.py --check
 

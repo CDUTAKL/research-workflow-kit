@@ -47,6 +47,8 @@ research-paper-figures
 research-paper-writing
 research-data-availability
 research-final-audit
+research-masters-blind-review
+research-thesis-integrity-review
 ```
 
 The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The paired 3.0.0 candidate is pinned to [the drawing repository](https://github.com/CDUTAKL/drawio-skills/commit/e2b273201ad3914e52b7183f30d8ce8cbdb69b94) in [skills.lock.json](skills.lock.json).
@@ -189,7 +191,7 @@ The workflow includes optional enhancement layers:
 
 ## Engineering Quality Gates
 
-This repository includes GitHub Actions CI for lightweight Python, skill, smoke, and dashboard checks. CI intentionally does not run CodeRabbit, Vercel deploys, Supabase, Overleaf, reviewer-response automation, or arXiv submission because those require account-specific state or are outside the current workflow scope.
+GitHub Actions runs Python checks, CPU model tests, dashboard builds and isolated skill installations. Linux, Windows and macOS each install all 16 skills and upgrade a pinned older copy. The workflow doctor rejects P0 blockers in both the kit and a fresh project. Incomplete template fields remain visible as P1 warnings. Account-specific services and manuscript submission are outside the CI scope.
 
 Before merging workflow changes, run:
 
@@ -200,8 +202,8 @@ Before merging workflow changes, run:
 .venv/bin/python -m coverage run -m unittest discover -s tests -t . -v
 .venv/bin/python -m coverage combine
 .venv/bin/python -m coverage report --fail-under=60
-.venv/bin/python scripts/audit_skills.py
-.venv/bin/python scripts/research_workflow_doctor.py --warn-only
+.venv/bin/python scripts/audit_skills.py --strict-style
+.venv/bin/python scripts/research_workflow_doctor.py
 .venv/bin/python scripts/plugin_gate_advisor.py --audit-only
 ```
 
@@ -225,7 +227,7 @@ For template compatibility:
 ```bash
 .venv/bin/python init_research_workflow.py --project /private/tmp/rwk-ci-smoke
 cd /private/tmp/rwk-ci-smoke
-python scripts/research_workflow_doctor.py --warn-only
+python scripts/research_workflow_doctor.py
 ```
 
 Use `AGENTS.md` as the main context file for Codex, Claude Code, CodeRabbit, or other coding agents. `CLAUDE.md` is a short Claude Code entry that points back to `AGENTS.md` to avoid duplicated project instructions.

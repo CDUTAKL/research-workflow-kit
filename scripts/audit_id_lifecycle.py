@@ -9,6 +9,7 @@ from pathlib import Path
 
 KNOWN_PREFIXES = {"SEC", "SEG", "CLM", "EXP", "DATA", "FIG", "MAT", "CIT", "BMK", "ZCOL", "DRT", "ZREV"}
 IGNORED_AUXILIARY_PREFIXES = {"BATCH", "FB", "GIT", "IDEA", "LIT", "TASK", "XLS"}
+CHECKSUM_NAMES = {"SHA-224", "SHA-256", "SHA-384", "SHA-512"}
 LIFECYCLE_STATUSES = {"draft", "candidate", "verified", "promoted", "deprecated", "superseded"}
 ID_RE = re.compile(r"\b(?:SEC|SEG|CLM|EXP|DATA|FIG|MAT|CIT|BMK|ZCOL|DRT|ZREV)-(?:AUTO-)?[A-Za-z0-9][A-Za-z0-9.-]*\b")
 ID_LIKE_RE = re.compile(r"\b[A-Z][A-Z0-9]{1,5}-(?:AUTO-)?[A-Z0-9.-]*\d{3,}[A-Z0-9.-]*\b")
@@ -70,6 +71,11 @@ def scan_console_ids(thesis_dir: Path) -> tuple[Counter[str], dict[str, set[str]
             counts[item] += 1
             locations[item].add(path.relative_to(thesis_dir).as_posix())
         for item in ID_LIKE_RE.findall(text):
+            # 文件名 TBL-101-summary 可能只匹配到左半边。先去掉不完整的分隔符，
+            # 再排除完整的校验算法名称。其他未知编号仍然要报告。
+            item = item.rstrip(".-")
+            if item in CHECKSUM_NAMES:
+                continue
             if item.startswith("CITE-EXPORT") or item.startswith("AUD-"):
                 continue
             prefix = prefix_of(item)

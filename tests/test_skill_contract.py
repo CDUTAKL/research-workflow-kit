@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts import audit_skills
+from scripts import audit_id_lifecycle, audit_skills
 
 
 class SkillContractTests(unittest.TestCase):
@@ -45,3 +45,36 @@ class SkillContractTests(unittest.TestCase):
         self.assertEqual(self.run_audit(strict=True)["brokenReferences"], 0)
         file.unlink()
         self.assertEqual(self.run_audit(expected=1)["brokenReferences"], 1)
+
+    def test_public_catalog_matches_every_installed_skill(self):
+        repo = Path(__file__).resolve().parents[1]
+        catalog = (repo / "README.md").read_text(encoding="utf-8").split("## Included Skills", 1)[1]
+        names = catalog.split("```text", 1)[1].split("```", 1)[0].strip().splitlines()
+        managed = json.loads((repo / "skills.lock.json").read_text(encoding="utf-8"))["skills"]
+        self.assertCountEqual(names, list(managed))
+
+    def test_checksum_labels_are_not_unmanaged_evidence_ids(self):
+        (self.root / "record.md").write_text(
+            "SHA-256, SHA-512. EXP-032, ABC-333, TBL-101-summary, SHA-333 and SHA-256-NEW.\n",
+            encoding="utf-8",
+        )
+        counts, _, unknown = audit_id_lifecycle.scan_console_ids(self.root)
+        self.assertEqual(counts["EXP-032"], 1)
+        self.assertEqual(unknown, {"ABC-333", "TBL-101", "SHA-333", "SHA-256-NEW"})
+
+    def test_doctor_blocks_an_unsupported_final_claim_but_allows_incomplete_drafts(self):
+        doctor = Path(audit_skills.__file__).with_name("research_workflow_doctor.py")
+        thesis = self.root / "docs" / "thesis"
+        thesis.mkdir(parents=True)
+        for status, expected in (("draft", 0), ("supported", 1), ("final", 1)):
+            (thesis / "claim-evidence-map.md").write_text(
+                "| Claim ID | Claim Draft | Status | Experiment Evidence | Figure/Table | "
+                "Literature Evidence | Caveat | Next Action |\n"
+                "|---|---|---|---|---|---|---|---|\n"
+                f"| CLM-001 | example | {status} | TBD | TBD | TBD | none | review |\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run([sys.executable, doctor], cwd=self.root, text=True, capture_output=True)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            if expected:
+                self.assertIn("CLM-001 is marked supported but has no structured evidence ID", result.stdout)

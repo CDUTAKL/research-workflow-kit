@@ -279,6 +279,9 @@ class SkillInstallTests(unittest.TestCase):
             return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
 
         git("init", "-q")
+        # The vendoring check compares raw bytes. Keep this disposable Git fixture
+        # independent of the Windows runner's default checkout conversion.
+        git("config", "core.autocrlf", "false")
         git("add", "skills")
         git(
             "-c",
