@@ -177,6 +177,14 @@ Read [native PPTX export and acceptance](references/docs/editable-pptx.md) for d
 
 Require unique object IDs per slide. Regenerate an older deck with duplicate IDs from its source. Text adjustments must preserve characters, object order and non-text artwork. On rotated axis labels, verify the reading direction and script offsets in the rendered PDF.
 
+Before fitting SVG labels, run `python3 scripts/academic/pptx_source_probe.py source-check.json figure.svg` with the approved PNG on the target machine. Recheck font rendering if the unchanged source already differs. Keep the reference and native scores fixed.
+
+Inspect the one optional stroke pass in `strokeVerification` before calibrating mixed Chinese and Latin text. Keep all fixed source boxes, including failed ones. Use `DRAWIO_FREEZE_STROKES=1` to lock every connector from the start. For SVG inputs, `pptx_control.py` reports the independent SVG-to-PDF baseline, glyph displacement and symbol substitutions. Read whole-page and all-checks results separately.
+
+For persistent spacing at unspaced CJK and Latin boundaries, `pptx_phrases.py` can create a separate, editable word group diagnostic from an unselected SVG review. Use it only when word-level editing is acceptable. Recheck its actual PDF. Keep the original single-label score.
+
+For publication files after editing, use `pptx_print.py` with its paired `canvas.json`, then `pptx_print_check.py` against approved references. This separate native-object readback cannot certify how PowerPoint or LibreOffice displays the deck. See the native PPTX guide above for commands, supported edits and manual checks.
+
 Read `qa.json`. A failed page, endpoint, bend, junction or line interior blocks that candidate. Inspect the paired reference and PDF crops. Resolve each `manualReview` entry from the source semantics before delivery. Crossings alone do not establish connectivity. Never deliver a diagnostic round as an accepted file. Inspect the selected PDF and reopen the matching PPTX on the intended platform. Check fonts, script offsets, shadows, colorbars, edge labels and arrow directions. Retain the PNG crops used to check branches and compact formulas. Disclose the renderer, missing checks and differences. The normalized RGB difference is not a percent fidelity score.
 
 ### Calibrating native text against an approved PNG

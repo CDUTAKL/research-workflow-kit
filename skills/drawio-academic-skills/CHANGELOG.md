@@ -8,6 +8,8 @@
 
 ## 3.0.0 (candidate)
 
+- Check the source renderer for mixed-script labels. Review optional editable word groups independently from the original single-label deck and report any lost passes.
+- Require separate reports for editable slide rendering and publication exports. Inspect actual mixed labels, symbols, junctions and failed crops before selecting a revision.
 - Require one reference PNG per draw.io page and explicit review of endpoints, scripts and edge labels in the selected render.
 - Document the shared PowerPoint acceptance checks and their limits. Keep all execution in the sibling base.
 

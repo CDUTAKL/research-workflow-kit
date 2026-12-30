@@ -1,5 +1,6 @@
 """Export supported SVG or draw.io pages as native, editable PowerPoint objects."""
 import math
+from hashlib import sha256
 import re
 import sys
 import warnings
@@ -15,6 +16,7 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Pt
 
 from pptx_mx import mx, pages, xml
+from pptx_mixed import office_faces, explicit_cjk
 from pptx_checks import WIDTH, require_unique_ids, slide_bounds
 from pptx_curve import native_curve, segments as curve_segments
 from pptx_svg import INHERIT, length, marker_geometry, paths, style, text_runs, transform
@@ -28,12 +30,7 @@ def color(value):
 
 
 def write_run(paragraph, text, attrs, size, offset, unit, script_scale):
-    face = attrs.get('font-family', 'Arial').strip().split(',')[0].strip().strip("'\"")
-    east = {'Songti SC':'宋体-简', 'Heiti SC':'黑体-简', 'PingFang SC':'苹方-简'}.get(face, face)
-    if face in ('Arial','Times New Roman','Helvetica','sans-serif','serif'):
-        east = '苹方-简'
-    if face in ('Songti SC','Heiti SC','PingFang SC'):
-        face = east
+    face,east = office_faces(attrs.get('font-family','Arial'))
     run = paragraph.add_run()
     run.text = text
     font = run.font
@@ -100,14 +97,15 @@ def write_text(shapes, element, attrs, x, y, angle, X, Y, unit, script_scale, *,
         # 也不能把为 LibreOffice 反补过的字号当作源字号。
         labels.append(dict(id=f'T{len(labels)+1:03}',object=obj,shape=shape.shape_id,angle=angle,
                            anchor=[X(x),Y(y)],align=anchor,text=value,
-                           runs=[dict(text=text,size=unit(z),shift=unit(offset),
+                           runs=[dict(text=text,size=unit(z),sourceSize=z,shift=unit(offset),
                                       family=own.get('font-family','').split(',')[0].strip(" '\""),
+                                      cjkFamily=explicit_cjk(own.get('font-family','')),
                                       bold=own.get('font-weight') in ('700','600','800','900','bold'),
                                       italic=own.get('font-style') in ('italic','oblique'))
                                  for text,own,z,offset in runs]))
 
 
-def add_page(prs, root, libreoffice):
+def add_page(prs, root, libreoffice, *, name_paths=False):
     x0,y0,w,h = map(float,root.get('viewBox','').replace(',',' ').split())
     if w<=0 or h<=0 or not all(map(math.isfinite, (x0,y0,w,h))):
         raise ValueError('Invalid SVG viewBox')
@@ -193,6 +191,9 @@ def add_page(prs, root, libreoffice):
         for start, end in segments:
             edge = shapes.add_connector(MSO_CONNECTOR.STRAIGHT,*start,*end)
             paint(edge, attrs, line=True)
+            # 为可回读稿保留一条折线内部的分段关系。名称不保存坐标、颜色或原图。
+            if name_paths and len(segments)>1:
+                edge.name = f'Wire {wire_id} segment {len(edges)+1}'
             edges.append(edge)
         # 两条原生 PPT 线段用平头相接时，直角外侧会缺四分之一块。对 SVG
         # 默认直角斜接，用同色的可编辑小方形补齐，保留原来的节点和连线端点。
@@ -329,25 +330,27 @@ def add_page(prs, root, libreoffice):
         obj.shadow.inherit = False
         for ref in obj._element.xpath('./p:style/a:effectRef'):
             ref.set('idx','0')
-    return {'endpoints':endpoints, 'wires':wires, 'aspect':w/h, 'objects':len(shapes),
+    return {'canvas':[w,h], 'endpoints':endpoints, 'wires':wires, 'aspect':w/h, 'objects':len(shapes),
             'fontWarnings':font_warnings, 'curves':curves, 'labels':labels}
 
 
-def export(files, out, *, libreoffice=False):
+def export(files, out, *, libreoffice=False, name_paths=False):
     prs = Presentation()
     prs.slide_width = 12192000
     prs.slide_height = 6858000
     manifest = []
     for file in files:
         source = Path(file)
-        diagrams = list(pages(xml(source.read_bytes())))
+        data = source.read_bytes()
+        diagrams = list(pages(xml(data)))
+        stamp = sha256(data).hexdigest()
         for number, root in enumerate(diagrams, 1):
             try:
-                record = add_page(prs,root,libreoffice)
+                record = add_page(prs,root,libreoffice,name_paths=name_paths)
             except ValueError as exc:
                 raise ValueError(f'{source.name} page {number}: {exc}') from exc
             suffix = f'.p{number}.png' if len(diagrams)>1 else '.png'
-            record.update(source=source.name, page=number, reference=source.with_suffix(suffix))
+            record.update(source=source.name, sourceSha256=stamp, page=number, reference=source.with_suffix(suffix))
             manifest.append(record)
             print(file,number,record['objects'],flush=True)
     if not manifest:
