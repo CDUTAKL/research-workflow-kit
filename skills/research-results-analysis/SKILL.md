@@ -22,6 +22,7 @@ Use this skill to transform raw experiment artifacts into trustworthy summaries 
 - For formal benchmark comparisons, update `docs/thesis/benchmark-report-schema.md` with baseline/new values, metric definition, guard checklist, material passport link, and promotion decision.
 - For formal `remote_desktop_4060` or cloud runs, confirm the local output index, remote artifact URI, remote status, and artifact hash/manifest before using metrics as thesis evidence.
 - For data-backed claims, route dataset traceability gaps to `$research-data-availability`.
+- For paired prediction claims, follow `references/independent-metric-recomputation.md` and rerun `scripts/recompute_prediction_metrics.py` against frozen input and protocol files. Distinguish computed hashes from verified declarations. Check the metric definition, split and unit separately.
 - When results may become thesis claim evidence, use Data Analytics-style checks and update `docs/thesis/data-quality-report.md` and `docs/thesis/metric-diagnostics.md` for data quality, metric definitions, baseline deltas, anomaly risks, uncertainty, and failed-run handling.
 - Use Build Web Data Visualization as a design and QA guide when turning metrics into charts, dashboard views, baseline-delta visuals, uncertainty displays, or evidence-graph summaries.
 - Visual polish must not hide weak baselines, missing variance, incompatible splits, or unsupported claims.

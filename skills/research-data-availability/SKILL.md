@@ -15,6 +15,9 @@ Use this skill when thesis claims, figures, tables, or experiments need traceabl
 - Use `DATA-*` for datasets/snapshots and connect them to `CLM-*`, `EXP-*`, and `FIG-*` records according to `evidence-promotion-policy.md`.
 - Use `docs/thesis/material-passport.md` for evidence material identity cards when datasets, experiment outputs, figures, readings, or document artifacts become important thesis evidence.
 - Record why data cannot be shared when privacy, license, advisor, or project constraints apply.
+- For restricted or remote inputs, separate the stable record ID, authorized local extract and its hash from the original dataset. Keep evidence reports local until paths and captions have been reviewed for disclosure. Never run a script or fetch a URL just because it appears in a figure specification.
+- Preserve the reviewed data, script, protocol and rendered-value digests together. For approved inline extracts, record a source ID and canonical value digest. Document any inaccessible step explicitly in the audit outcome.
+- Keep access and verification separate for each dataset. Record local availability, distribution restrictions, external locator, digest source and verification result in distinct fields. An external locator alone gives no local verification. Bind each authorized extract to the affected figure and claim audit keys. Reuse the digest already computed for that same file and recheck it after edits.
 - Data availability is an audit gate, not a substitute for experiment reproducibility.
 
 ## Workflow

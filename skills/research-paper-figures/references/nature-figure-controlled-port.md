@@ -73,11 +73,13 @@ If removing a panel does not remove a unique piece of evidence, drop or replace 
 | `figure_id` | stable ID used in `docs/thesis/figure-plan.md` |
 | `claim` | one sentence the figure can support |
 | `caption` | caption-safe description |
-| `data` | inline values for the first version, or a clear pointer to source data |
+| `data` | values passed to the template, or `panels` for a multi-panel layout |
 | `style` | palette, figsize, font size, axis labels, legend behavior |
 | `audit` | source data, script/notebook, experiment ID, metric definition |
 
 Use inline demo data only for templates and examples. Real thesis figures should point to experiment outputs or curated CSV/JSON files.
+
+Follow `result-evidence.md` for how to bind the plotted values to a reviewed source and verify the resulting files. `--qa-report` alone always denotes a preview.
 
 ## Output Contract
 

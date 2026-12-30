@@ -10,6 +10,8 @@ A figure is ready only when it has a defensible claim, traceable source data, no
 
 Do not let visual polish hide unsupported science. A polished but untraceable figure fails the audit.
 
+For quantitative plots read `result-evidence.md`. A successful draft or a declared path alone cannot close the evidence check. Inspect the script and its transformation, verify its frozen data and run the per-figure freshness check immediately before delivery.
+
 ## Figure Contract
 
 Record these fields before generating or accepting a final figure.

@@ -494,7 +494,7 @@ def run(args):
     config_path = local(root, str(args.config))
     config = load(config_path)
     out, cache = local(root, str(args.out)), local(root, str(args.cache_dir))
-    if out == root or out.exists() or cache == root or out == cache or out in cache.parents or cache in out.parents:
+    if out in (root, cache) or out.exists() or cache == root or out in cache.parents or cache in out.parents:
         raise ValueError('Output must be a new project-local directory')
     if config.get('review_mode') not in {'paired_revision', 'calibration_pair'}:
         raise ValueError('review_mode must be paired_revision or calibration_pair')

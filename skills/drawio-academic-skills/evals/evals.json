@@ -1,6 +1,6 @@
 {
   "skill_name": "drawio-academic-skills",
-  "version": "2.8.1",
+  "version": "3.0.0",
   "_runner": "No automated runner. Each eval is a prompt plus an assertion checklist; verify manually or with an agent, assertion by assertion.",
   "evals": [
     {

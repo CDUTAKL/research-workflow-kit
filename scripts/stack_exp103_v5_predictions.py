@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
-
 """基于 EXP-103 V5 Plus full predictions 做 validation-only stacking 和 seed ensemble。
 
 防泄漏原则：
@@ -11,6 +9,7 @@ from __future__ import annotations
 
 因此，本脚本输出的是“已固定预测文件上的后处理评估”，不是新的训练流程。
 """
+from __future__ import annotations
 
 import argparse
 import csv
@@ -21,7 +20,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
 
 DEFAULT_MEMBERS = [
     "event_graph_dynamic_v5",
@@ -113,10 +111,7 @@ def _aligned_member_frame(run_dirs: list[Path], members: list[str], split: str) 
             "event_window_load_jump": f"event_window_load_jump_{member}",
         }
         frame = frame.rename(columns=rename)
-        if base is None:
-            base = frame
-        else:
-            base = base.merge(frame, on=KEY_COLUMNS, how="inner")
+        base = frame if base is None else base.merge(frame, on=KEY_COLUMNS, how="inner")
     if base is None or base.empty:
         raise SystemExit(f"no aligned full predictions for split={split} members={members}")
     target_columns = [f"target_{member}" for member in members]

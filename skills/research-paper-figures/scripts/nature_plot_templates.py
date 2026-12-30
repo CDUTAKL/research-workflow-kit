@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import warnings
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import matplotlib
@@ -21,6 +23,11 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import image as mpimg
+
+if __package__:
+    from . import figure_evidence
+else:
+    import figure_evidence
 
 
 PALETTE = {
@@ -61,7 +68,10 @@ FAMILY_COLORS = [
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    item = figure_evidence.load_json(path)
+    if not isinstance(item, dict):
+        raise ValueError("expected a JSON figure specification")
+    return item
 
 
 def apply_style(font_size: float = 9, axes_linewidth: float = 1.0) -> None:
@@ -119,7 +129,8 @@ def tighten_ylim(ax, values: np.ndarray, lower_zero: bool = False, margin_frac: 
 
 def validate_spec(spec: dict[str, Any], template_name: str) -> list[str]:
     warnings: list[str] = []
-    for field in ("figure_id", "template", "claim", "caption", "data"):
+    data_key = "panels" if template_name in figure_evidence.PANELS else "data"
+    for field in ("figure_id", "template", "claim", "caption", data_key):
         if field not in spec:
             warnings.append(f"missing required field: {field}")
     if spec.get("template") != template_name:
@@ -148,7 +159,8 @@ def annotate_bars(ax, bars, fmt: str = "{:.3g}", placement: str = "outside", ori
 
 def apply_hatches(containers, hatches: list[str] | None = None) -> None:
     hatches = hatches or ["/", "\\", ".", "x", "o", "+"]
-    for container, hatch in zip(containers, hatches):
+    for index, container in enumerate(containers):
+        hatch = hatches[index % len(hatches)]
         for patch in container:
             patch.set_hatch(hatch)
             patch.set_edgecolor(PALETTE["ink"])
@@ -199,8 +211,8 @@ def add_event_annotations(ax, events: list[dict[str, Any]]) -> None:
 def make_shared_legend(fig, axes, loc: str = "upper center", ncol: int | None = None) -> None:
     handles, labels = [], []
     for ax in axes:
-        h, l = ax.get_legend_handles_labels()
-        for handle, label in zip(h, l):
+        local_handles, local_labels = ax.get_legend_handles_labels()
+        for handle, label in zip(local_handles, local_labels):
             if label and label not in labels:
                 handles.append(handle)
                 labels.append(label)
@@ -210,6 +222,30 @@ def make_shared_legend(fig, axes, loc: str = "upper center", ncol: int | None = 
             legend = ax.get_legend()
             if legend is not None:
                 legend.remove()
+
+
+def place_panel_legends(fig, axes, style: dict[str, Any]) -> None:
+    """Keep dense keys clear of data and adjacent panels."""
+    if style.get("shared_legend"):
+        make_shared_legend(fig, axes, loc=style.get("legend_loc", "upper center"))
+        return
+    dense = [(i, ax) for i, ax in enumerate(axes) if ax.get_legend() and len(ax.lines) > 6]
+    if not dense:
+        return
+    # 多子图共享画布右侧留白。按面板分配纵向空间，图例过长时分列，
+    # 导出时 bbox_inches="tight" 会把画布外的图例一并纳入。
+    right = max(ax.get_position().x1 for ax in axes) + 0.02
+    top = max(ax.get_position().y1 for ax in axes)
+    slot = (top - min(ax.get_position().y0 for ax in axes)) / len(dense)
+    rows = max(1, int(fig.get_figheight() * 72 * slot / 11) - 2)
+    for position, (index, ax) in enumerate(dense):
+        handles, labels = ax.get_legend_handles_labels()
+        ax.get_legend().remove()
+        fig.legend(
+            handles, labels, fontsize=6, loc="center left", ncol=max(1, (len(labels) + rows - 1) // rows),
+            title=chr(ord("a") + index) if len(axes) > 1 else None, title_fontsize=7,
+            handlelength=3.6, bbox_to_anchor=(right, top - (position + 0.5) * slot),
+        )
 
 
 def finalize_figure(fig, out: Path, formats: list[str], dpi: int = 300) -> None:
@@ -268,27 +304,46 @@ def render_grouped_bar(spec: dict[str, Any]):
     return fig, [ax]
 
 
-def render_line_trend(spec: dict[str, Any]):
+def draw_line_series(ax, spec: dict[str, Any], *, compact: bool = False) -> None:
+    """Use the same series and repeated-run semantics in standalone and embedded charts."""
     data = spec["data"]
     x = np.asarray(data["x"], dtype=float)
     lines = data["series"]
     colors = choose_colors(spec, len(lines))
     style = spec.get("style", {})
-    fig, ax = plt.subplots(figsize=style.get("figsize", [7.2, 4.0]))
-    all_y = []
-    for line, color in zip(lines, colors):
+    # 只按数据系列遍历，颜色可以循环使用，绝不能因色板较短漏画后续数据。
+    # 同色曲线轮换线型，便于在默认色板或用户的短色板下区分多组结果。
+    uses: dict[str, int] = {}
+    patterns = ("-", "--", "-.", ":")
+    markers = ("o", "s", "^", "D", "v", "P", "X")
+    for index, line in enumerate(lines):
+        color = colors[index]
+        key = mpl.colors.to_hex(color)
+        cycle = uses.get(key, 0)
+        uses[key] = cycle + 1
         y = np.asarray(line["values"], dtype=float)
-        all_y.append(y.reshape(-1))
+        mean = y.mean(axis=0) if y.ndim == 2 else y
+        ax.plot(
+            x, mean, color=color, linestyle=patterns[cycle % len(patterns)],
+            lw=style.get("linewidth", 1.2 if compact else 1.8),
+            marker=style.get("marker", markers[(cycle // len(patterns)) % len(markers)]),
+            ms=style.get("markersize", 2.5 if compact else 4),
+            label=line["name"],
+        )
         if y.ndim == 2:
-            mean = y.mean(axis=0)
             std = y.std(axis=0)
-            ax.plot(x, mean, color=color, lw=style.get("linewidth", 1.8), marker=style.get("marker", "o"), ms=style.get("markersize", 4), label=line["name"])
             ax.fill_between(x, mean - std, mean + std, color=color, alpha=style.get("shadow_alpha", 0.16))
-        else:
-            ax.plot(x, y, color=color, lw=style.get("linewidth", 1.8), marker=style.get("marker", "o"), ms=style.get("markersize", 4), label=line["name"])
+
+
+def render_line_trend(spec: dict[str, Any]):
+    data = spec["data"]
+    style = spec.get("style", {})
+    fig, ax = plt.subplots(figsize=style.get("figsize", [7.2, 4.0]))
+    draw_line_series(ax, spec)
     ax.set_xlabel(style.get("xlabel", data.get("xlabel", "x")))
     ax.set_ylabel(style.get("ylabel", data.get("ylabel", "Value")))
     if style.get("tight_y", True):
+        all_y = [np.asarray(line["values"], dtype=float).ravel() for line in data["series"]]
         tighten_ylim(ax, np.concatenate(all_y), lower_zero=False)
     for ref in style.get("reference_lines", []):
         add_reference_line(ax, ref["value"], ref.get("label", ""), ref.get("axis", "y"))
@@ -297,14 +352,18 @@ def render_line_trend(spec: dict[str, Any]):
     return fig, [ax]
 
 
-def render_threshold_curve(spec: dict[str, Any]):
-    fig, axes = render_line_trend(spec)
-    ax = axes[0]
-    style = spec.get("style", {})
+def draw_selected_threshold(ax, spec: dict[str, Any]) -> None:
     best = spec.get("data", {}).get("best")
     if best:
         ax.scatter([best["x"]], [best["y"]], s=56, color=PALETTE["delta_up"], edgecolors="white", linewidths=0.7, zorder=5)
         ax.annotate(best.get("label", "selected"), xy=(best["x"], best["y"]), xytext=(best["x"], best["y"] + (ax.get_ylim()[1] - ax.get_ylim()[0]) * 0.08), ha="center", fontsize=7, arrowprops={"arrowstyle": "-|>", "lw": 0.8})
+
+
+def render_threshold_curve(spec: dict[str, Any]):
+    fig, axes = render_line_trend(spec)
+    ax = axes[0]
+    style = spec.get("style", {})
+    draw_selected_threshold(ax, spec)
     ax.set_xlabel(style.get("xlabel", spec.get("data", {}).get("xlabel", "Threshold")))
     return fig, axes
 
@@ -420,6 +479,8 @@ def render_forest(spec: dict[str, Any]):
     estimates = np.asarray(data["estimates"], dtype=float)
     lows = np.asarray(data["ci_low"], dtype=float)
     highs = np.asarray(data["ci_high"], dtype=float)
+    if any(values.shape != (len(labels),) for values in (estimates, lows, highs)):
+        raise ValueError("forest estimates and both interval limits must match labels before sorting")
     if spec.get("style", {}).get("sort"):
         order = np.argsort(estimates)
         if spec["style"].get("sort") == "desc":
@@ -569,8 +630,7 @@ def render_asymmetric_hero(spec: dict[str, Any]):
         ax.set_title(panel.get("title", ""), fontsize=9, loc="left")
         add_panel_label(ax, chr(ord("a") + idx))
         axes.append(ax)
-    if style.get("shared_legend"):
-        make_shared_legend(fig, axes, loc=style.get("legend_loc", "upper center"))
+    place_panel_legends(fig, axes, style)
     return fig, axes
 
 
@@ -596,24 +656,28 @@ def render_multi_panel(spec: dict[str, Any]):
         ax.set_title(panel.get("title", ""), fontsize=9)
         add_panel_label(ax, chr(ord("a") + idx))
         axes.append(ax)
+    place_panel_legends(fig, axes, style)
     return fig, axes
 
 
 def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
     data = spec["data"]
-    colors = choose_colors(spec, 8)
     if kind == "grouped_bar":
         categories = data["categories"]
-        values = np.asarray(data["series"][0]["values"], dtype=float)
-        ax.bar(np.arange(len(categories)), values, color=colors[: len(categories)], edgecolor=PALETTE["ink"], linewidth=0.6)
+        if len(data["series"]) != 1:
+            raise ValueError("compact grouped_bar requires one series, use a standalone grouped_bar for comparisons")
+        series = data["series"][0]
+        values = np.asarray(series["values"], dtype=float)
+        ax.bar(np.arange(len(categories)), values, yerr=series.get("errors"), color=choose_colors(spec, len(categories)), edgecolor=PALETTE["ink"], linewidth=0.6)
         ax.set_xticks(np.arange(len(categories)))
         ax.set_xticklabels(categories, rotation=30, ha="right", fontsize=7)
         ax.set_ylabel(data.get("ylabel", "Value"), fontsize=7)
-        tighten_ylim(ax, values)
-    elif kind == "line_trend":
-        x = np.asarray(data["x"], dtype=float)
-        for item, color in zip(data["series"], colors):
-            ax.plot(x, item["values"], color=color, lw=1.2, marker="o", ms=2.5, label=item["name"])
+        if "errors" not in series:
+            tighten_ylim(ax, values)
+    elif kind in figure_evidence.CURVES:
+        draw_line_series(ax, spec, compact=True)
+        if kind == "threshold_curve":
+            draw_selected_threshold(ax, spec)
         ax.legend(fontsize=6)
     elif kind == "heatmap":
         matrix = np.asarray(data["matrix"], dtype=float)
@@ -621,13 +685,13 @@ def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
         ax.set_xticks([])
         ax.set_yticks([])
     elif kind == "scatter":
-        ax.scatter(data["x"], data["y"], color=colors[0], s=25, alpha=0.8, edgecolors="white", linewidths=0.5)
+        ax.scatter(data["x"], data["y"], c=data.get("color", choose_colors(spec, 1)[0]), s=data.get("size", 25), alpha=0.8, edgecolors="white", linewidths=0.5)
         ax.set_xlabel(data.get("xlabel", "x"), fontsize=7)
         ax.set_ylabel(data.get("ylabel", "y"), fontsize=7)
     elif kind == "log_bar":
         categories = data["categories"]
         values = np.asarray(data["values"], dtype=float)
-        ax.bar(np.arange(len(categories)), values, color=colors[: len(categories)], edgecolor=PALETTE["ink"], linewidth=0.6)
+        ax.bar(np.arange(len(categories)), values, yerr=data.get("errors"), color=choose_colors(spec, len(categories)), edgecolor=PALETTE["ink"], linewidth=0.6)
         ax.set_yscale("log")
         ax.set_xticks(np.arange(len(categories)))
         ax.set_xticklabels(categories, rotation=30, ha="right", fontsize=7)
@@ -635,13 +699,11 @@ def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
     elif kind == "ablation_barh":
         labels = data["labels"]
         values = np.asarray(data["values"], dtype=float)
-        ax.barh(np.arange(len(labels)), values, color=colors[0], alpha=0.65, edgecolor=PALETTE["ink"], linewidth=0.6)
+        ax.barh(np.arange(len(labels)), values, xerr=data.get("errors"), color=choose_colors(spec, 1)[0], alpha=0.65, edgecolor=PALETTE["ink"], linewidth=0.6)
         ax.set_yticks(np.arange(len(labels)))
         ax.set_yticklabels(labels, fontsize=7)
         ax.set_xlabel(data.get("xlabel", "Score"), fontsize=7)
         ax.invert_yaxis()
-    elif kind == "threshold_curve":
-        draw_on_existing(ax, spec, "line_trend")
     elif kind == "confusion_heatmap":
         draw_on_existing(ax, spec, "heatmap")
     elif kind == "distribution":
@@ -656,8 +718,9 @@ def draw_on_existing(ax, spec: dict[str, Any], kind: str) -> None:
         lows = np.asarray(data["ci_low"], dtype=float)
         highs = np.asarray(data["ci_high"], dtype=float)
         y = np.arange(len(labels))[::-1]
-        ax.hlines(y, lows, highs, color=colors[0], lw=1.3)
-        ax.scatter(estimates, y, color=colors[0], s=18)
+        color = choose_colors(spec, 1)[0]
+        ax.hlines(y, lows, highs, color=color, lw=1.3)
+        ax.scatter(estimates, y, color=color, s=18)
         ax.axvline(spec.get("style", {}).get("reference", 0.0), color=PALETTE["neutral"], ls="--", lw=0.7)
         ax.set_yticks(y)
         ax.set_yticklabels(labels, fontsize=7)
@@ -692,20 +755,25 @@ RENDERERS = {
 }
 
 
-def write_qa(spec: dict[str, Any], out_base: Path, formats: list[str]) -> None:
-    audit = spec.get("audit", {})
+def write_qa(spec: dict[str, Any], out_base: Path, formats: list[str], evidence: dict[str, Any] | None = None) -> None:
     template = spec.get("template", "unknown")
     warnings = validate_spec(spec, template if template in RENDERERS else str(template))
     if template == "radar":
         warnings.append("radar charts can overstate area; confirm axis scaling and caption wording")
-    if "demo inline data" in str(audit.get("source_data", "")):
-        warnings.append("demo data is not manuscript evidence")
+    evidence = evidence or {"issues": ["Evidence files were not checked."], "mode": "draft", "inputs": {}}
+    warnings.extend(evidence["issues"])
+    if evidence["mode"] != "final":
+        warnings.append("Draft preview only. Run --final after resolving evidence issues.")
+    source = evidence["inputs"].get("source_data", {})
     checks = [
         ("figure_id_recorded", bool(spec.get("figure_id"))),
         ("claim_recorded", bool(spec.get("claim"))),
         ("caption_recorded", bool(spec.get("caption"))),
-        ("source_data_recorded", bool(audit.get("source_data") or spec.get("data", {}).get("source"))),
-        ("script_or_notebook_recorded", bool(audit.get("script_or_notebook"))),
+        ("source_data_recorded", source.get("state") == "present" or evidence.get("binding") == "inline_digest"),
+        ("script_or_notebook_recorded", evidence["inputs"].get("script_or_notebook", {}).get("state") == "present"),
+        ("source_values_bound", evidence.get("binding", "unavailable") != "unavailable" and not evidence["issues"]),
+        ("producer_reviewable", evidence.get("producer_review", "unavailable") != "unavailable"),
+        ("final_evidence_check", evidence["mode"] == "final" and not evidence["issues"]),
         ("svg_export_requested", "svg" in formats),
         ("template_validation_clean", not warnings),
         *[(f"output_{fmt}_exists", out_base.with_suffix(f".{fmt}").exists()) for fmt in formats],
@@ -716,7 +784,13 @@ def write_qa(spec: dict[str, Any], out_base: Path, formats: list[str]) -> None:
         f"- Figure ID: {spec.get('figure_id', 'unknown')}",
         f"- Template: {spec.get('template', 'unknown')}",
         f"- Claim: {spec.get('claim', 'not recorded')}",
-        f"- Source data: {audit.get('source_data') or spec.get('data', {}).get('source', 'not recorded')}",
+        f"- Mode: {evidence['mode']}",
+        f"- Source kind: {evidence.get('source_kind', 'unknown')}",
+        f"- Source SHA-256: {source.get('sha256') or 'no local source file'}",
+        f"- Plot data SHA-256: {evidence.get('plot_data_sha256', 'unknown')}",
+        f"- Data binding: {evidence.get('binding', 'unavailable')}",
+        f"- Producer: {evidence.get('producer_review', 'unavailable')} (not executed)",
+        "- Final exports check file identity, data binding and rendered line-series coordinates. Review the transformation, claim and final layout separately.",
         "",
         "| Check | Status |",
         "|---|---|",
@@ -730,7 +804,34 @@ def write_qa(spec: dict[str, Any], out_base: Path, formats: list[str]) -> None:
     out_base.with_suffix(".qa.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def render_spec(spec: dict[str, Any], out: Path, formats: list[str], qa_report: bool) -> None:
+def check_rendered_series(spec: dict[str, Any], axes) -> None:
+    """Compare each curve with real Matplotlib artists before staging a final export."""
+    panels = spec["panels"] if spec["template"] in figure_evidence.PANELS else [spec]
+    if len(panels) != len(axes):
+        raise ValueError("rendered panel count differs from the specification")
+    for number, panel in enumerate(panels, start=1):
+        if panel["template"] not in figure_evidence.CURVES:
+            continue
+        # 参考线在数据曲线之后单独添加，不能算作数据系列。逐项比对标签和
+        # 坐标，避免参考线或重复曲线碰巧补齐总数，让漏画的结果通过终稿校验。
+        data = panel["data"]
+        lines = axes[number - 1].lines
+        x = np.asarray(data["x"], dtype=float)
+        for index, item in enumerate(data["series"]):
+            expected = np.asarray(item["values"], dtype=float)
+            if expected.ndim == 2:
+                expected = expected.mean(axis=0)
+            if (
+                index >= len(lines)
+                or lines[index].get_label() != str(item["name"])
+                or not lines[index].get_visible()
+                or not np.array_equal(lines[index].get_xdata(), x)
+                or not np.array_equal(lines[index].get_ydata(), expected)
+            ):
+                raise ValueError(f"panel {number} series {index + 1} is missing or differs from the specified curve")
+
+
+def render_spec(spec: dict[str, Any], out: Path, formats: list[str], qa_report: bool, evidence: dict[str, Any] | None = None) -> None:
     style = spec.get("style", {})
     apply_style(font_size=float(style.get("font_size", 9)), axes_linewidth=float(style.get("axes_linewidth", 1.0)))
     template = spec["template"]
@@ -741,27 +842,96 @@ def render_spec(spec: dict[str, Any], out: Path, formats: list[str], qa_report: 
         fig.suptitle(spec["title"], fontsize=float(style.get("title_size", 11)), y=0.995)
     for ax in axes:
         ax.tick_params(labelsize=float(style.get("tick_size", 8)))
-    finalize_figure(fig, out, formats, dpi=int(style.get("dpi", 300)))
-    plt.close(fig)
+    try:
+        if evidence and evidence["mode"] == "final":
+            check_rendered_series(spec, axes)
+        finalize_figure(fig, out, formats, dpi=int(style.get("dpi", 300)))
+    finally:
+        plt.close(fig)
     if qa_report:
-        write_qa(spec, out, formats)
+        write_qa(spec, out, formats, evidence)
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Render Nature-style thesis figure templates from JSON specs.")
-    parser.add_argument("--spec", required=True, type=Path, help="Path to a figure spec JSON file.")
-    parser.add_argument("--out", required=True, type=Path, help="Output base path without extension.")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--spec", type=Path, help="Path to a figure spec JSON file.")
+    action.add_argument("--check-evidence", type=Path, help="Check one final .evidence.json without rendering.")
+    parser.add_argument("--out", type=Path, help="Output base path without extension.")
     parser.add_argument("--formats", default="svg,pdf,png", help="Comma-separated formats: svg,pdf,png.")
     parser.add_argument("--qa-report", action="store_true", help="Write a Markdown QA report.")
-    return parser.parse_args()
+    parser.add_argument("--final", "--strict", action="store_true", help="Require bound evidence and write QA reports.")
+    args = parser.parse_args()
+    if args.spec and not args.out:
+        parser.error("--spec needs --out")
+    if args.check_evidence and (args.out or args.final or args.qa_report):
+        parser.error("--check-evidence cannot be combined with render options")
+    return args
 
 
-def main() -> None:
-    args = parse_args()
+def export(args: argparse.Namespace) -> None:
     spec = load_json(args.spec)
-    formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
-    render_spec(spec, args.out.with_suffix(""), formats, args.qa_report)
+    if spec.get("template") not in RENDERERS:
+        raise ValueError(f"unknown template {spec.get('template')!r}")
+    formats = list(dict.fromkeys(f.strip().lower() for f in args.formats.split(",") if f.strip()))
+    if not formats or not set(formats) <= figure_evidence.FORMATS:
+        raise ValueError("unsupported or missing output format")
+    out = args.out.with_suffix("") if args.out.suffix.lower().lstrip(".") in figure_evidence.FORMATS else args.out
+    base = out.parent
+    qa = args.final or args.qa_report
+    renderer = Path(__file__)
+    evidence = figure_evidence.collect(spec, args.spec, renderer, base)
+    if args.final and evidence["issues"]:
+        raise ValueError("final evidence check failed: " + " | ".join(evidence["issues"]))
+    if spec["template"] == "image_plate" and spec["data"].get("paths"):
+        paths = [args.spec.parent / path for path in spec["data"]["paths"]]
+        if args.final or all(path.is_file() for path in paths):
+            spec = {**spec, "data": {**spec["data"], "paths": paths}}
+    suffixes = formats + (["qa.md", "evidence.json"] if qa else [])
+    destinations = {fmt: base / f"{out.name}.{fmt}" for fmt in suffixes}
+    for item in evidence["inputs"].values():
+        source = base / item["path"]
+        for target in destinations.values():
+            if target.resolve() == source.resolve() or (target.exists() and source.exists() and target.samefile(source)):
+                raise ValueError(f"output would overwrite an input: {target.name}")
+    # 在同一文件系统暂存本批导出件。全部导出后复核输入，最后才发布清单，
+    # 避免中途失败时把新旧混杂的导出件标记为同一批有效结果。
+    base.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=base) as directory:
+        stage = Path(directory) / "plot"
+        render_spec(spec, stage, formats, qa, {**evidence, "mode": "final" if args.final else "draft"})
+        if qa:
+            if evidence != figure_evidence.collect(load_json(args.spec), args.spec, renderer, base):
+                raise ValueError("inputs changed during rendering")
+            evidence["mode"] = "final" if args.final else "draft"
+            evidence["formats"] = formats
+            evidence["outputs"] = {}
+            for fmt in [*formats, "qa.md"]:
+                item = figure_evidence.snapshot(stage.with_suffix(f".{fmt}"), stage.parent)
+                if item["state"] != "present":
+                    raise ValueError(f"failed to export {fmt}")
+                item["path"] = destinations[fmt].name
+                evidence["outputs"][fmt] = item
+            stage.with_suffix(".evidence.json").write_text(
+                json.dumps(evidence, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+            )
+        for fmt, target in destinations.items():
+            stage.with_suffix(f".{fmt}").replace(target)
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        if args.check_evidence:
+            figure_evidence.check_evidence(args.check_evidence, Path(__file__))
+            print(f"FRESH: {args.check_evidence.name}")
+        else:
+            export(args)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, AttributeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -3,14 +3,45 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import random
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def sha256_file(path: Path) -> str:
+    """Hash raw bytes, retaining the BOM, newline convention and exact file version."""
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError(f"expected a non-empty regular file: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def bind_source(role: str, path: Path | None, declared: str | None) -> tuple[str | None, str]:
+    """A declared digest alone can never attest to the contents of an unavailable file."""
+    if declared is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", declared):
+            raise ValueError(f"--{role}-sha256 requires exactly 64 hexadecimal digits")
+        declared = declared.lower()
+    if path is None:
+        if declared is not None:
+            print(f"warning: {role} SHA-256 is unverified without --{role}-file", file=sys.stderr)
+            return declared, "declared_only"
+        return None, "not_supplied"
+    actual = sha256_file(path)
+    if declared is not None and actual != declared:
+        raise ValueError(f"{role} SHA-256 mismatch: {path}")
+    return actual, "verified" if declared is not None else "computed"
 
 
 @dataclass(frozen=True)
@@ -25,9 +56,12 @@ class Prediction:
 def read_predictions(path: Path, cluster_column: str) -> list[Prediction]:
     try:
         with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
+            reader = csv.DictReader(handle, strict=True)
             required = {"sample_id", "model_id", "y_true", "y_pred"}
-            missing = required.difference(reader.fieldnames or [])
+            headers = reader.fieldnames or []
+            if len(headers) != len(set(headers)):
+                raise ValueError("duplicate column names would overwrite prediction values")
+            missing = required.difference(headers)
             if missing:
                 raise ValueError(f"missing required columns: {', '.join(sorted(missing))}")
             rows: list[Prediction] = []
@@ -35,6 +69,8 @@ def read_predictions(path: Path, cluster_column: str) -> list[Prediction]:
             truth_by_sample: dict[str, float] = {}
             cluster_by_sample: dict[str, str] = {}
             for line_number, row in enumerate(reader, start=2):
+                if None in row:
+                    raise ValueError(f"row {line_number}: unexpected extra columns")
                 sample_id = (row.get("sample_id") or "").strip()
                 model_id = (row.get("model_id") or "").strip()
                 if not sample_id or not model_id:
@@ -102,6 +138,10 @@ def compare_models(
 ) -> dict[str, object]:
     by_model: dict[str, dict[str, Prediction]] = defaultdict(dict)
     for row in rows:
+        if row.sample_id in by_model[row.model_id]:
+            raise ValueError(f"duplicate sample/model pair {(row.sample_id, row.model_id)!r}")
+        if not math.isfinite(row.y_true) or not math.isfinite(row.y_pred):
+            raise ValueError("y_true and y_pred must be finite")
         by_model[row.model_id][row.sample_id] = row
     if baseline_id not in by_model or candidate_id not in by_model:
         raise ValueError("baseline and candidate model IDs must both occur in the input")
@@ -188,7 +228,9 @@ def main() -> int:
     parser.add_argument("--bootstrap-resamples", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=20261016)
     parser.add_argument("--experiment-id", help="Optional EXP-* identifier to include in the report")
-    parser.add_argument("--protocol-sha256", help="Optional hash of the frozen protocol/config bundle")
+    parser.add_argument("--input-sha256", help="Expected SHA-256 of the exact prediction CSV bytes")
+    parser.add_argument("--protocol-file", "--protocol", type=Path, help="Frozen protocol/config file or bundle")
+    parser.add_argument("--protocol-sha256", help="Expected protocol SHA-256 (unverified without --protocol-file)")
     args = parser.parse_args()
 
     if bool(args.baseline_model) != bool(args.candidate_model):
@@ -196,12 +238,22 @@ def main() -> int:
     if args.baseline_model == args.candidate_model and args.baseline_model:
         parser.error("baseline and candidate model IDs must differ")
     try:
+        input_hash, input_status = bind_source("input", args.input, args.input_sha256)
+        protocol_hash, protocol_status = bind_source("protocol", args.protocol_file, args.protocol_sha256)
+        sources = [(args.input, input_hash)]
+        if args.protocol_file is not None:
+            sources.append((args.protocol_file, protocol_hash))
+        output_path = args.out.resolve()
+        if output_path.exists() and any(output_path.samefile(path) for path, _ in sources):
+            parser.error("output path must not overwrite prediction or protocol files")
         rows = read_predictions(args.input, args.cluster_column)
         by_model: dict[str, list[Prediction]] = defaultdict(list)
         for row in rows:
             by_model[row.model_id].append(row)
         report: dict[str, object] = {
             "input_file": str(args.input),
+            "input_sha256": input_hash,
+            "verification": {"input": input_status, "protocol": protocol_status},
             "metric_definitions": {
                 "mae": "mean absolute error",
                 "rmse": "root mean squared error",
@@ -211,8 +263,10 @@ def main() -> int:
         }
         if args.experiment_id:
             report["experiment_id"] = args.experiment_id
-        if args.protocol_sha256:
-            report["protocol_sha256"] = args.protocol_sha256
+        if args.protocol_file is not None:
+            report["protocol_file"] = str(args.protocol_file)
+        if protocol_hash is not None:
+            report["protocol_sha256"] = protocol_hash
         if args.baseline_model and args.candidate_model:
             report["comparison"] = compare_models(
                 rows,
@@ -222,12 +276,17 @@ def main() -> int:
                 args.bootstrap_resamples,
                 args.seed,
             )
-        output_path = args.out.resolve()
-        if output_path == args.input.resolve():
-            parser.error("output path must not overwrite the prediction input")
+        # 重采样过程可能较长，导出前再次核验输入，防止其他进程中途替换数据。
+        # 先写临时报告，再原子替换目标文件，失败时保留上一份完整报告。
+        for path, recorded in sources:
+            if sha256_file(path) != recorded:
+                raise ValueError(f"source changed during recomputation: {path}")
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    except (OSError, ValueError) as exc:
+        with TemporaryDirectory(dir=output_path.parent) as tmp:
+            pending = Path(tmp) / "report.json"
+            pending.write_text(json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+            pending.replace(output_path)
+    except (OSError, ValueError, OverflowError, csv.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(f"Wrote independent metric report: {output_path}")

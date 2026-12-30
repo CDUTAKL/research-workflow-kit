@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
-
 """诊断 EXP-103 事件图为什么能赢、何时会被强 baseline 追上。
 
 这个脚本不参与训练，而是读取已经完成的 run 目录，对三类证据做二次分析：
@@ -11,6 +9,7 @@ from __future__ import annotations
 
 这些诊断输出用于论文中的“为什么有效”和“负控是否充分”两类论证。
 """
+from __future__ import annotations
 
 import argparse
 import csv

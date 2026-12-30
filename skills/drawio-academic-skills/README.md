@@ -4,7 +4,7 @@ Academic overlay for publication-ready draw.io figures: papers, theses, IEEE dia
 
 This folder is intentionally thin. It depends on the sibling Draw.io Base Skill at `../drawio` instead of copying base runtime files.
 
-> Versioning note: this thin overlay follows the repository release version `2.8.1`. Shared diagram-production capability remains in the sibling Draw.io Base Skill, while this overlay carries publication policy and academic examples.
+> Versioning note: this thin overlay follows the [version declared in SKILL.md](SKILL.md). Shared diagram-production capability remains in the sibling Draw.io Base Skill, while this overlay carries publication policy and academic examples.
 
 ## Required sibling base
 
@@ -29,6 +29,7 @@ The overlay uses these base paths:
 Academic policy docs and paper examples are overlay-local:
 
 - `references/docs/academic-figure-playbook.md`
+- `references/docs/editable-type-calibration.md`
 - `references/docs/academic-export-checklist.md`
 - `references/examples/` (paper/pipeline examples)
 

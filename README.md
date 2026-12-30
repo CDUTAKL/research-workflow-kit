@@ -1,5 +1,7 @@
 # Research Workflow Kit
 
+[Download v0.7.0 and verify the release files](https://github.com/CDUTAKL/research-workflow-kit/releases/tag/v0.7.0)
+
 [四库统一版本清单](VERSIONS.md) · [EVCS 主仓库（私有）](https://github.com/CDUTAKL/EVCS-StationGraph-EventResidual/tree/main)
 
 A reusable Codex research workflow kit for thesis and paper projects.
@@ -47,9 +49,11 @@ research-paper-figures
 research-paper-writing
 research-data-availability
 research-final-audit
+research-masters-blind-review
+research-thesis-integrity-review
 ```
 
-The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The bundled skill manifests currently identify both as version 2.4.0.
+The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The installer checks both skills against the [v3.0.0 release](https://github.com/CDUTAKL/drawio-skills/releases/tag/v3.0.0) recorded in [skills.lock.json](skills.lock.json).
 
 ## Install Skills On A New Computer
 
@@ -59,7 +63,9 @@ The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both 
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python install_skills.py --overwrite
+.venv/bin/python install_skills.py --dry-run
+.venv/bin/python install_skills.py
+.venv/bin/python install_skills.py --check
 ```
 
 This installs the bundled research skills into `~/.codex/skills`. The repository
@@ -76,39 +82,45 @@ test -f ~/.codex/skills/drawio/SKILL.md
 test -f ~/.codex/skills/drawio-academic-skills/SKILL.md
 ```
 
-### macOS / Linux Manual Copy
-
-```bash
-mkdir -p ~/.codex/skills
-cp -R skills/* ~/.codex/skills/
-```
-
-Use the installer above when possible because it copies each skill directory
-including internal `references/`, `scripts/`, `examples/`, `presets/`, and
-assets.
-
 ### Windows PowerShell
 
 ```powershell
-New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.codex\skills"
-Copy-Item -Recurse -Force .\skills\* "$env:USERPROFILE\.codex\skills\"
+py -3.12 install_skills.py --dry-run
+py -3.12 install_skills.py
+py -3.12 install_skills.py --check
 ```
+
+### Updating safely
+
+- The target is `$CODEX_HOME/skills`, defaulting to `~/.codex/skills`. Use `--skills-dir` to test a separate profile. A normal install skips existing skills. A dry run never writes anything.
+- Before an upgrade, inspect `python install_skills.py --overwrite --dry-run`. Only an unchanged prior tree listed in the lock can be replaced. Run with `--overwrite` after review. Newer drawing versions, mixed pairs, duplicate entry points or unknown edits stop the transaction. A full previous tree is backed up next to the skills root. If an upgrade fails, the installer attempts to restore every changed tree and reports any incomplete recovery.
+- If an installation fails after a swap, inspect the printed `rwk-recovery-*` directory next to the skills root. It retains the interrupted installation, including files saved by other programs during the update. Review it before removing it. The `rwk-backup-*` directory holds the pre-upgrade files until they are restored.
+- If skills came from a private bundle, update that bundle with its own installer. `--research-only` leaves both drawing skills alone. For a modified research skill, compare a fresh install under a separate `--skills-dir` and keep your local work.
+- `--check` returns 0 for the exact managed set, 1 for differences or missing project scripts, and 2 for a blocked or invalid operation. Untracked extras are preserved and reported. Caches and runtime dependencies are outside the source hash. Rebuild runtime dependencies after a version upgrade when needed.
+- Run `python install_skills.py --check --project "/path/to/project"` to check the project-side Python scripts referenced by the research skills. Initialize a new research project using the steps below.
+- For a read-only inventory, run `python -I -B skills/research-workflow-orchestrator/scripts/project_preflight.py --project "/path/to/project" --json` from the kit or Codex home. It separates project requirements from standalone tools, and lists the interpreter's core packages. Add `--require-runtime` to fail on missing package metadata. Check the project's version requirements separately.
+- For a reviewed upstream update, compare both drawing directories against an exact public Git revision, preserve the research kit's standalone npm manifest and documented extensions, and run `python tools/refresh_skill_lock.py --drawing-repo /path/to/drawio-skills --commit FULL_COMMIT_ID --remember-previous`. Replace the path and full commit ID with your verified checkout. Review the diff before committing the generated lock. Never refresh the lock to silence an unexpected file mismatch.
 
 ## Draw.io Skill Runtime
 
-The academic overlay uses the sibling `drawio` base skill. Node.js 20+ is required. After the repository installer copies the skills, install the base CLI dependencies:
+Node.js 20+ runs the shared CLI. Desktop exports and the optional Python PowerPoint workflow have separate dependencies. See the [editable export guide](skills/drawio/references/docs/editable-pptx.md). The research kit retains the standalone npm manifest and lockfile for its extra layout tools.
 
 ```bash
-npm ci --prefix ~/.codex/skills/drawio/scripts
+npm ci --ignore-scripts --prefix "${CODEX_HOME:-$HOME/.codex}/skills/drawio/scripts"
 ```
 
-On Windows PowerShell:
+## Evidence and publication
 
-```powershell
-Push-Location "$env:USERPROFILE\\.codex\\skills\\drawio\\scripts"
-npm ci
-Pop-Location
+Use [the figure evidence guide](skills/research-paper-figures/references/result-evidence.md) for draft, final and single-figure validation. Recompute metrics using [the independent check](skills/research-results-analysis/references/independent-metric-recomputation.md). Revalidate an audit after edits with `scripts/audit_freshness.py`. A checksum confirms an artifact's identity. Review any transformations before accepting a scientific conclusion.
+
+Record each reviewed scope separately. Replace the example paths and key with the files you actually inspected. Record a pass only after a successful review.
+
+```sh
+python scripts/audit_freshness.py --project . record --audit-key FIG-01 --tier final --result pass --files data/clean.csv scripts/plot.py output/metrics.json output/figure.pdf docs/results.md
+python scripts/audit_freshness.py --project . affected --tier final --json
 ```
+
+The report lists the latest review for each key and tier and identifies changed inputs. Exit 0 means all matched reviews passed and their recorded files are unchanged. Exit 1 means stale inputs or no matching record. Exit 2 covers unresolved reviews or invalid input. Unlisted material needs separate review. Concurrent writers serialize their updates. If a crash leaves a lock file, verify the writer has stopped and retain a copy of the audit log before clearing that lock.
 
 ## Initialize A New Research Project
 
@@ -181,19 +193,19 @@ The workflow includes optional enhancement layers:
 
 ## Engineering Quality Gates
 
-This repository includes GitHub Actions CI for lightweight Python, skill, smoke, and dashboard checks. CI intentionally does not run CodeRabbit, Vercel deploys, Supabase, Overleaf, reviewer-response automation, or arXiv submission because those require account-specific state or are outside the current workflow scope.
+GitHub Actions runs Python checks, CPU model tests, dashboard builds and isolated skill installations. Linux, Windows and macOS each install all 16 skills and upgrade a pinned older copy. The workflow doctor rejects P0 blockers in both the kit and a fresh project. Incomplete template fields remain visible as P1 warnings. Account-specific services and manuscript submission are outside the CI scope.
 
 Before merging workflow changes, run:
 
 ```bash
 .venv/bin/python -m py_compile scripts/*.py
-.venv/bin/python -m ruff check scripts tests init_research_workflow.py install_skills.py
-.venv/bin/python -m unittest tests.test_research_workflow_scripts -v
-.venv/bin/python -m coverage run -m unittest tests.test_research_workflow_scripts -v
+.venv/bin/python -m ruff check scripts tests tools init_research_workflow.py install_skills.py
+.venv/bin/python -m unittest discover -s tests -t . -v
+.venv/bin/python -m coverage run -m unittest discover -s tests -t . -v
 .venv/bin/python -m coverage combine
 .venv/bin/python -m coverage report --fail-under=60
-.venv/bin/python scripts/audit_skills.py
-.venv/bin/python scripts/research_workflow_doctor.py --warn-only
+.venv/bin/python scripts/audit_skills.py --strict-style
+.venv/bin/python scripts/research_workflow_doctor.py
 .venv/bin/python scripts/plugin_gate_advisor.py --audit-only
 ```
 
@@ -217,7 +229,7 @@ For template compatibility:
 ```bash
 .venv/bin/python init_research_workflow.py --project /private/tmp/rwk-ci-smoke
 cd /private/tmp/rwk-ci-smoke
-python scripts/research_workflow_doctor.py --warn-only
+python scripts/research_workflow_doctor.py
 ```
 
 Use `AGENTS.md` as the main context file for Codex, Claude Code, CodeRabbit, or other coding agents. `CLAUDE.md` is a short Claude Code entry that points back to `AGENTS.md` to avoid duplicated project instructions.

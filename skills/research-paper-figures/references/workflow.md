@@ -58,7 +58,7 @@ For this Mac + Codex workflow, use Python/Matplotlib/Seaborn by default for data
 
 ## Structured Diagram Draw.io Route
 
-Use this route for route diagrams, method architecture diagrams, mechanism diagrams, workflow diagrams, process schematics, conceptual mechanism figures, and other visuals where editable structure, source traceability, and controlled layout matter. The local `drawio-academic-skills` overlay is the default formal authoring route. For a new figure without a reliable source image, Image Gen is a required visual-baseline stage before native redraw; a supplied source image can serve as the baseline. The generated bitmap is never the final artifact.
+This route covers editable schematics. Use the local `drawio-academic-skills` overlay for the formal redraw. Image Gen can supply layout references for schematics without a reliable source image. Render measured quantities and result panels separately with a script using the frozen data. Follow `result-evidence.md` for the source and export checks.
 
 ```text
 Figure intent

@@ -38,6 +38,8 @@ function uniq(values) {
 }
 
 export function listDrawioDesktopCandidates({ platform = process.platform, env = process.env } = {}) {
+  // An empty PATH still allows discovery in system application directories.
+  if (env.DRAWIO_DISABLE_DESKTOP === '1') return []
   const candidates = []
 
   if (isSafeExecutableCandidate(env.DRAWIO_CMD, platform)) {
