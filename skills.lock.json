@@ -1,14 +1,16 @@
 {
   "drawing": {
-    "commit": "c9ce97cd3c7e04da9b4db1927ae98c5f9cf43c27",
+    "commit": "8b5edb6644d84fc7248af314ac1a777be889d12a",
     "repository": "CDUTAKL/drawio-skills"
   },
   "previous": {
     "drawio": [
       "1d3eecfb453d0f313dc909cfacb954fb91a04423d4de977ff8e55d1ae2c6898d",
-      "2869cd18285c056ec76b8d5c0a93075e5a459c55099687e5218519f5adf24f9e"
+      "2869cd18285c056ec76b8d5c0a93075e5a459c55099687e5218519f5adf24f9e",
+      "c12e979b2d42cf4a99a8c4c65f2e51d418d5b1601a2270c0e47979f0ceef5a70"
     ],
     "drawio-academic-skills": [
+      "3cba77a78632747397f720a988fe765f7cb0ce947953badb756c5b243d322ad1",
       "41733a14670f996fd3584891d63f566c7969f3feabd8d2b6371179b1f673045f",
       "cd8ed214f6cc244a446a6545a3f4bd221768ea9bfee0db6bdc6f41419c5ad84a"
     ],
@@ -32,12 +34,12 @@
   "skills": {
     "drawio": {
       "files": 352,
-      "sha256": "c12e979b2d42cf4a99a8c4c65f2e51d418d5b1601a2270c0e47979f0ceef5a70",
+      "sha256": "b7a97fb4c6a9df457d5e40087a371e4e6ffd4c2c137bf5512f6de7b5a9097a52",
       "version": "3.0.0"
     },
     "drawio-academic-skills": {
       "files": 26,
-      "sha256": "3cba77a78632747397f720a988fe765f7cb0ce947953badb756c5b243d322ad1",
+      "sha256": "d6709f47dad4716de372968ca495f2c82dd4003ba7d51de43aa0c30d8270d588",
       "version": "3.0.0"
     },
     "research-autoresearch-loop": {

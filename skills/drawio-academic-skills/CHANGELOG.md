@@ -6,7 +6,7 @@
 
 - Add final export measurements for font fidelity, label clearance, publication scale, render consistency and editable text.
 
-## 3.0.0 (candidate)
+## 3.0.0 (2026-12-30)
 
 - Check the source renderer for mixed-script labels. Review optional editable word groups independently from the original single-label deck and report any lost passes.
 - Require separate reports for editable slide rendering and publication exports. Inspect actual mixed labels, symbols, junctions and failed crops before selecting a revision.

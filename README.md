@@ -1,5 +1,7 @@
 # Research Workflow Kit
 
+[Download v0.7.0 and verify the release files](https://github.com/CDUTAKL/research-workflow-kit/releases/tag/v0.7.0)
+
 [四库统一版本清单](VERSIONS.md) · [EVCS 主仓库（私有）](https://github.com/CDUTAKL/EVCS-StationGraph-EventResidual/tree/main)
 
 A reusable Codex research workflow kit for thesis and paper projects.
@@ -51,7 +53,7 @@ research-masters-blind-review
 research-thesis-integrity-review
 ```
 
-The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The paired 3.0.0 candidate is pinned to [the drawing repository](https://github.com/CDUTAKL/drawio-skills/commit/84cbfe3af6a586320d5b4a77e1ade153e30bd972) in [skills.lock.json](skills.lock.json).
+The `drawio-academic-skills` overlay depends on the sibling `drawio` base; both are included and installed by the script below. The installer checks both skills against the [v3.0.0 release](https://github.com/CDUTAKL/drawio-skills/releases/tag/v3.0.0) recorded in [skills.lock.json](skills.lock.json).
 
 ## Install Skills On A New Computer
 

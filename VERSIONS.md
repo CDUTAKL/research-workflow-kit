@@ -1,6 +1,6 @@
 # 论文工具统一版本清单
 
-当前候选版的绘图双技能为 3.0.0，来源提交和逐项目录摘要见 [skills.lock.json](skills.lock.json)。
+科研工作流套件 [v0.7.0](https://github.com/CDUTAKL/research-workflow-kit/releases/tag/v0.7.0) 包含 16 项技能，其中绘图双技能为 3.0.0，来源提交和逐项目录摘要见 [skills.lock.json](skills.lock.json)。
 
 在所选分支的项目根目录运行 `python install_skills.py --dry-run` 预览差异，安装步骤见 [README](README.md)。已使用独立绘图技能时可加 `--research-only` 只更新科研技能。
 

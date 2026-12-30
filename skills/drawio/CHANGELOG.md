@@ -1,6 +1,6 @@
 # Changelog — drawio base skill
 
-## 3.0.0 (candidate)
+## 3.0.0 (2026-12-30)
 
 - Check SVG source rendering before native layout. Verify CJK registered faces and word-group edits from real exports, retain manual-region fingerprints and flag lost passes across versions.
 - Measure font tracking, mixed-script gaps and baseline rounding before applying bounded native type adjustments. Preserve original spaces, formulas and script offsets.
